@@ -1,0 +1,145 @@
+"""The dataset is the foundation of every recommendation, so it is tested first."""
+import csv
+import sqlite3
+from copy import deepcopy
+
+import pytest
+
+from freehour import db
+from freehour.catalogue import DATA_DIR, load_activities, summary, validate
+
+
+def test_catalogue_is_valid(catalogue):
+    activities, vocab = catalogue
+    assert validate(activities, vocab) == []
+
+
+def test_catalogue_size_and_balance(catalogue):
+    activities, vocab = catalogue
+    stats = summary(activities, vocab)
+    assert stats["activities"] >= 150, "need enough items for recommendation to be challenging"
+    assert stats["categories"] == len(vocab["categories"])
+    assert min(stats["per_category"].values()) >= 10, "every category needs at least 10 activities"
+
+
+def test_every_tag_is_used(catalogue):
+    activities, vocab = catalogue
+    unused = [t for t, n in summary(activities, vocab)["tag_counts"].items() if n == 0]
+    assert unused == []
+
+
+def test_shorthands_are_expanded(catalogue):
+    activities, _ = catalogue
+    for a in activities:
+        assert "any" not in a["social"] and "any" not in a["times"] and "all" not in a["seasons"]
+
+
+@pytest.mark.parametrize("field", ["accessible", "eco", "screen"])
+@pytest.mark.parametrize("value", ["", "true", "2", "TYPO"])
+def test_loader_rejects_invalid_boolean_flags(tmp_path, field, value):
+    with (DATA_DIR / "activities.csv").open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        row = next(reader)
+        fields = reader.fieldnames
+    row[field] = value
+    path = tmp_path / "activities.csv"
+    with path.open("w", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=fields)
+        writer.writeheader()
+        writer.writerow(row)
+    with pytest.raises(ValueError, match=rf"CSV line 2: {field} must be 0 or 1"):
+        load_activities(path)
+
+
+@pytest.mark.parametrize("fault", ["missing", "duplicate", "extra_value", "short_row"])
+def test_loader_rejects_malformed_csv(tmp_path, fault):
+    with (DATA_DIR / "activities.csv").open(encoding="utf-8", newline="") as source:
+        reader = csv.reader(source)
+        header, row = next(reader), next(reader)
+    if fault == "missing":
+        header.pop()
+        row.pop()
+    elif fault == "duplicate":
+        header[-1] = header[0]
+    elif fault == "extra_value":
+        row.append("unexpected")
+    else:
+        row.pop()
+    path = tmp_path / "activities.csv"
+    with path.open("w", encoding="utf-8", newline="") as target:
+        csv.writer(target).writerows([header, row])
+    with pytest.raises(ValueError, match="CSV"):
+        load_activities(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("id", 0), ("id", -1), ("id", True), ("title", "  "), ("emoji", ""),
+    ("cost_cny", -1), ("cost_cny", 1.5), ("duration_min", 4), ("duration_min", 1441),
+    ("energy", True), ("accessible", 1), ("tags", ["nature", "nature"]),
+    ("category", "unknown"), ("setting", "unknown"), ("location", "unknown"),
+    ("times", []), ("seasons", ["unknown"]), ("social", "solo"),
+    ("avoid_weather", []), ("description", " " * 40),
+])
+def test_validator_rejects_invalid_fields(catalogue, field, value):
+    activities, vocab = catalogue
+    activity = deepcopy(activities[0])  # outdoors, so an empty rain rule is invalid
+    activity[field] = value
+    assert validate([activity], vocab), f"invalid {field} was accepted"
+
+
+def test_validator_rejects_empty_incomplete_and_duplicate_records(catalogue):
+    activities, vocab = catalogue
+    assert validate([], vocab)
+    incomplete = deepcopy(activities[0])
+    del incomplete["screen"]
+    assert validate([incomplete], vocab)
+    duplicate = deepcopy(activities[0])
+    duplicate["title"] = "  " + duplicate["title"].upper() + "  "
+    problems = validate([activities[0], duplicate], vocab)
+    assert any("duplicate id" in problem for problem in problems)
+    assert any("duplicate title" in problem for problem in problems)
+
+
+def test_seed_validates_the_entire_catalogue_before_inserting(catalogue, tmp_path, monkeypatch):
+    activities, _ = catalogue
+    invalid = deepcopy(activities)
+    invalid[-1]["title"] = ""
+    monkeypatch.setattr(db, "load_activities", lambda: invalid)
+    path = tmp_path / "invalid.db"
+    with pytest.raises(ValueError, match="title"):
+        db.init_db(path, synthetic_users=0)
+    with sqlite3.connect(path) as connection:
+        for table in ("activities", "users", "ratings", "user_tags", "reactions", "sessions"):
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_failed_seed_rolls_back_closes_connection_and_can_retry(tmp_path, monkeypatch):
+    path = tmp_path / "retry.db"
+    connections = []
+    connect = db.connect
+    create_demo_user = db._create_demo_user
+
+    def tracked_connect(path):
+        connection = connect(path)
+        connections.append(connection)
+        return connection
+
+    def fail_after_demo_insert(connection):
+        create_demo_user(connection)
+        raise RuntimeError("interrupted seed")
+
+    monkeypatch.setattr(db, "connect", tracked_connect)
+    monkeypatch.setattr(db, "_create_demo_user", fail_after_demo_insert)
+    with pytest.raises(RuntimeError, match="interrupted seed"):
+        db.init_db(path, synthetic_users=1)
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        connections[0].execute("SELECT 1")
+    with sqlite3.connect(path) as connection:
+        for table in ("activities", "users", "ratings", "user_tags", "reactions", "sessions"):
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+    monkeypatch.setattr(db, "_create_demo_user", create_demo_user)
+    db.init_db(path, synthetic_users=1)
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM activities").fetchone()[0] == 180
+        assert connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2

@@ -1,0 +1,76 @@
+{
+  "checked_at": "2026-11-04T12:12:47.640683+00:00",
+  "app_version": "3.0.0",
+  "requested_context": {
+    "minutes": 30,
+    "budget": 0,
+    "company": "family",
+    "weather": "rainy",
+    "time_of_day": "night"
+  },
+  "relaxed": [
+    "time of day",
+    "time available (allowing up to 50% longer)",
+    "who you are with"
+  ],
+  "candidates": 16,
+  "items": [
+    {
+      "id": 88,
+      "title": "Logic puzzle set",
+      "cost_cny": 0,
+      "duration_min": 30,
+      "setting": "indoor",
+      "avoid_weather": []
+    },
+    {
+      "id": 148,
+      "title": "Gentle yoga for sleep",
+      "cost_cny": 0,
+      "duration_min": 20,
+      "setting": "indoor",
+      "avoid_weather": []
+    },
+    {
+      "id": 130,
+      "title": "Coding challenge practice",
+      "cost_cny": 0,
+      "duration_min": 45,
+      "setting": "indoor",
+      "avoid_weather": []
+    },
+    {
+      "id": 116,
+      "title": "Start a language-learning streak",
+      "cost_cny": 0,
+      "duration_min": 30,
+      "setting": "indoor",
+      "avoid_weather": []
+    },
+    {
+      "id": 134,
+      "title": "Journaling session",
+      "cost_cny": 0,
+      "duration_min": 30,
+      "setting": "indoor",
+      "avoid_weather": []
+    },
+    {
+      "id": 151,
+      "title": "Learn three guitar chords",
+      "cost_cny": 0,
+      "duration_min": 45,
+      "setting": "indoor",
+      "avoid_weather": []
+    }
+  ],
+  "checks": {
+    "six_results": true,
+    "soft_rules_reported": true,
+    "budget_never_relaxed": true,
+    "weather_never_relaxed": true,
+    "duration_within_150_percent": true,
+    "relaxed_rules_are_soft_only": true
+  },
+  "passed": true
+}

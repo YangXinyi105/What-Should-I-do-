@@ -1,0 +1,41 @@
+{
+  "command": [
+    "python",
+    "-B",
+    "-m",
+    "pytest",
+    "tests",
+    "-q",
+    "-p",
+    "no:cacheprovider"
+  ],
+  "started_at": "2026-11-04T12:08:27.319898+00:00",
+  "elapsed_seconds": 30.93,
+  "exit_code": 0,
+  "stdout": "........................................................................ [ 57%]\n.....................................................                    [100%]\n============================== warnings summary ===============================\nC:\\Users\\Lenovo\\AppData\\Roaming\\Python\\Python313\\site-packages\\anyio\\pytest_plugin.py:14\n  C:\\Users\\Lenovo\\AppData\\Roaming\\Python\\Python313\\site-packages\\anyio\\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.\n  The CallSpec2 alias will be removed in pytest 10.\n  Update imports to use CallSpec instead.\n  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed\n    from _pytest.python import CallSpec2\n\nC:\\Users\\Lenovo\\AppData\\Roaming\\Python\\Python313\\site-packages\\dash\\testing\\plugin.py:104\n  C:\\Users\\Lenovo\\AppData\\Roaming\\Python\\Python313\\site-packages\\dash\\testing\\plugin.py:104: PytestRemovedIn10Warning: The hookimpl pytest_addhooks uses old-style configuration options (marks or attributes).\n  Please use the pytest.hookimpl(tryfirst=True) decorator instead\n   to configure the hooks.\n   See https://docs.pytest.org/en/latest/deprecations.html#configuring-hook-specs-impls-using-markers\n    @pytest.mark.tryfirst\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n125 passed, 2 warnings in 23.53s\n",
+  "stderr": "",
+  "source_sha256": {
+    "evaluation/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation/benchmark.py": "2a0175cd4d252e1eadba25e68eed0ad21ace64cc0d6d0323cc7f0b4b2e034691",
+    "evaluation/evaluate.py": "719a170c6dd9d7148534cc50f0025d5f09c6260395ee634f59f56fdc779a9341",
+    "freehour/__init__.py": "2772968b216e6ddc384b904e3b3b8a90c454e27609bff78991042a098176723a",
+    "freehour/app.py": "f133ba90cd626d96cf26c71d6f27782e86fd15af00411d1c5956b0f792c9ce2a",
+    "freehour/auth.py": "7dc6ea24bcea5e806400680e4859523a421aaa1e4e73e8fe0d88fb0901959922",
+    "freehour/catalogue.py": "1390199d34299e6b5799da36c76f99339efd241a3b0946dac6f04561e970a737",
+    "freehour/db.py": "2a584f6dabc0e3391cfac7df1916cceced21d4167b52f04efca20965961adb25",
+    "freehour/recommender/__init__.py": "5ca06e0609cf450619b83af7bd6fe482fbef59d1da62ffb857b0ca5f48f80b5b",
+    "freehour/recommender/collaborative.py": "dc047fc4a94363d681148814ab6cdb76084b22ebbdc964b4564d1e9d8d85bea2",
+    "freehour/recommender/content.py": "dedaaaae74b091c642bc6ca258f0b680ee8caf2281cca2c741881ee8e446bce0",
+    "freehour/recommender/context.py": "c5eb38271b7ea44d2c487ee4d85eb6bb09a112a45f257ed8b501b40b3235fb1c",
+    "freehour/recommender/features.py": "e597c77719f283d549f4457243081b2796ccf52468fc0b29b9513255f6c4002f",
+    "freehour/recommender/hybrid.py": "36509f1dcfbde559f128d7f8b79121fb5cae5d2e658849f52d6a7c4676256f14",
+    "freehour/recommender/metrics.py": "70b78aff49eecfa13751a9a8198fbaab4b05c5d7e28b97dc0793129df37a1741",
+    "freehour/synthetic.py": "6b3104671e3872f337676738a05feb0a96f1a1f48a86c178295de10f486124b0",
+    "tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tests/conftest.py": "e61073f5044013bd325f2198466ed82d0b2661bc33fd44c6430be478a302461a",
+    "tests/test_api.py": "c5837aa259b377eba36ebf52ae3609e87d1837a0663cf2d6939ea3854d7bd251",
+    "tests/test_catalogue.py": "c9a50b593f3904277757fd4160a9328024bdaf0f0d90baf2fdf77e1c07b4df60",
+    "tests/test_evaluation.py": "73f64beb028e4cce23bcd5b3baa718a75ff3f3743dc6b61aeec55ef4018266c6",
+    "tests/test_recommender.py": "7e6e77dd90d9f58048b4d2d869dda79d51995eb1ef63931a3e1f30652287a5df"
+  }
+}

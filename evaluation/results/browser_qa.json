@@ -1,0 +1,153 @@
+{
+  "checked_at": "2026-11-04T12:12:48.418885+00:00",
+  "browser": "Chrome headless (Playwright)",
+  "widths": [
+    360,
+    768,
+    1440
+  ],
+  "pages": [
+    {
+      "route": "discover",
+      "width": 360,
+      "scrollWidth": 360,
+      "viewport": 360,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 1,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "explore",
+      "width": 360,
+      "scrollWidth": 360,
+      "viewport": 360,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "profile",
+      "width": 360,
+      "scrollWidth": 360,
+      "viewport": 360,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "how",
+      "width": 360,
+      "scrollWidth": 360,
+      "viewport": 360,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "insights",
+      "width": 360,
+      "scrollWidth": 360,
+      "viewport": 360,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 51,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "discover",
+      "width": 768,
+      "scrollWidth": 768,
+      "viewport": 768,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 1,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "explore",
+      "width": 768,
+      "scrollWidth": 768,
+      "viewport": 768,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "profile",
+      "width": 768,
+      "scrollWidth": 768,
+      "viewport": 768,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "how",
+      "width": 768,
+      "scrollWidth": 768,
+      "viewport": 768,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "insights",
+      "width": 768,
+      "scrollWidth": 768,
+      "viewport": 768,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 19,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "discover",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "viewport": 1440,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 1,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "explore",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "viewport": 1440,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "profile",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "viewport": 1440,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "how",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "viewport": 1440,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    },
+    {
+      "route": "insights",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "viewport": 1440,
+      "footer": "FreeHour v3.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”",
+      "overflowing": 0,
+      "no_horizontal_scroll": true
+    }
+  ],
+  "keyboard": {
+    "tag": "A",
+    "text": "HOW IT WORKS",
+    "outline": "auto 1px rgb(238, 238, 238)"
+  },
+  "console_errors": [],
+  "passed": true
+}

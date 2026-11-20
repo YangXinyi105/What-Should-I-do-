@@ -1,0 +1,507 @@
+/* ==========================================================================
+   Components adapted from Uiverse.io (open-source, MIT License).
+   Class names are prefixed with "uv-" so the originals' global selectors
+   (e.g. `button {}`, `strong {}`, `#stars`) cannot leak into the rest of the
+   app. Colours were changed to the FreeHour 3.0 teal/amber palette and hidden inputs were
+   made keyboard-focusable (several originals used display:none).
+   Sources and authors (see CREDITS.md):
+     .uv-space-btn     https://uiverse.io/StealthWorm/spotty-horse-48      (thierry)
+     .uv-learn-more    https://uiverse.io/cssbuttons-io/massive-mayfly-74  (cssbuttons.io)
+     .uv-heart         https://uiverse.io/catraco/plastic-moth-91          (Catraco)
+     .uv-bookmark      https://uiverse.io/Galahhad/mighty-warthog-42       (Galahad)
+     .uv-rating        https://uiverse.io/SelfMadeSystem/selfish-starfish-40 (SelfMadeSystem)
+     .uv-glass-group   https://uiverse.io/chase2k25/slimy-chipmunk-97      (chandu.exe)
+     .uv-switch        https://uiverse.io/satyamchaudharydev/shy-earwig-18 (satyam)
+     .uv-words-loader  https://uiverse.io/kennyotsu/fresh-lizard-20        (kotsu)
+     .uv-field         https://uiverse.io/liyaxu123/warm-eel-62            (liyaxu123)
+     .uv-orb           https://uiverse.io/andrew-manzyk/young-walrus-64    (Andrew Manzyk)
+   ========================================================================== */
+
+/* ---------- Space button (primary call to action) ---------- */
+.uv-space-btn {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 13rem;
+  height: 3.25rem;
+  padding: 0 1.75rem;
+  overflow: hidden;
+  isolation: isolate;
+  background-size: 300% 300%;
+  cursor: pointer;
+  backdrop-filter: blur(1rem);
+  border-radius: 5rem;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s;
+  animation: uv-gradient 5s ease infinite;
+  border: double 4px transparent;
+  background-image: linear-gradient(#071214, #071214),
+    linear-gradient(137.48deg, #ffd27a 10%, #f4ad5a 38%, #5fe3cc 68%, #7cc9f2 90%);
+  background-origin: border-box;
+  background-clip: content-box, border-box;
+  font: inherit;
+  color: #fff;
+}
+.uv-space-btn .uv-stars-wrap {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  transition: 0.5s;
+  backdrop-filter: blur(1rem);
+  border-radius: 5rem;
+}
+.uv-space-btn strong {
+  z-index: 2;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 0 4px white;
+  white-space: nowrap;
+}
+.uv-space-btn .uv-glow { position: absolute; display: flex; width: 12rem; }
+.uv-space-btn .uv-circle {
+  width: 100%;
+  height: 30px;
+  filter: blur(2rem);
+  animation: uv-pulse 4s infinite;
+  z-index: -1;
+}
+.uv-space-btn .uv-circle:nth-of-type(1) { background: rgba(244, 173, 90, 0.55); }
+.uv-space-btn .uv-circle:nth-of-type(2) { background: rgba(95, 227, 204, 0.6); }
+.uv-space-btn:hover .uv-stars-wrap { z-index: 1; background-color: #071214; }
+.uv-space-btn:hover { transform: scale(1.04); }
+.uv-space-btn:active {
+  border: double 4px #5fe3cc;
+  background-origin: border-box;
+  background-clip: content-box, border-box;
+  animation: none;
+}
+.uv-space-btn:active .uv-circle { background: #5fe3cc; }
+.uv-space-btn:disabled { opacity: 0.55; cursor: progress; transform: none; }
+.uv-space-btn:focus-visible { outline: 3px solid #ffd27a; outline-offset: 4px; }
+.uv-space-btn .uv-stars { position: relative; background: transparent; width: 200rem; height: 200rem; }
+.uv-space-btn .uv-stars::after,
+.uv-space-btn .uv-stars::before {
+  content: "";
+  position: absolute;
+  background-image: radial-gradient(#ffffff 1px, transparent 1%);
+  background-size: 50px 50px;
+}
+.uv-space-btn .uv-stars::after {
+  top: -10rem; left: -100rem; width: 100%; height: 100%;
+  animation: uv-star-rotate 90s linear infinite;
+}
+.uv-space-btn .uv-stars::before {
+  top: 0; left: -50%; width: 170%; height: 500%;
+  opacity: 0.5;
+  animation: uv-star 60s linear infinite;
+}
+@keyframes uv-star { from { transform: translateY(0); } to { transform: translateY(-135rem); } }
+@keyframes uv-star-rotate { from { transform: rotate(360deg); } to { transform: rotate(0); } }
+@keyframes uv-gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes uv-pulse {
+  0% { transform: scale(0.75); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(0, 0, 0, 0); }
+  100% { transform: scale(0.75); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+}
+
+/* ---------- "Learn more" arrow button (secondary action) ---------- */
+.uv-learn-more {
+  position: relative;
+  display: inline-block;
+  cursor: pointer;
+  outline: none;
+  border: 0;
+  vertical-align: middle;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  width: var(--uv-lm-width, 15rem);
+  height: 3rem;
+}
+.uv-learn-more .circle {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  position: relative;
+  display: block;
+  margin: 0;
+  width: 3rem;
+  height: 3rem;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 1.625rem;
+}
+.uv-learn-more .circle .icon {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  position: absolute;
+  top: 0; bottom: 0;
+  margin: auto;
+  background: #fff;
+}
+.uv-learn-more .circle .icon.arrow { left: 0.625rem; width: 1.125rem; height: 0.125rem; background: none; }
+.uv-learn-more .circle .icon.arrow::before {
+  position: absolute;
+  content: "";
+  top: -0.29rem; right: 0.0625rem;
+  width: 0.625rem; height: 0.625rem;
+  border-top: 0.125rem solid #fff;
+  border-right: 0.125rem solid #fff;
+  transform: rotate(45deg);
+}
+.uv-learn-more .button-text {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  position: absolute;
+  inset: 0;
+  padding: 0.75rem 0;
+  margin: 0 0 0 1.85rem;
+  color: #e3efec;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.85rem;
+}
+.uv-learn-more:hover .circle,
+.uv-learn-more:focus-visible .circle { width: 100%; background: linear-gradient(90deg, #1c8a7b, #2a7aa3); }
+.uv-learn-more:hover .circle .icon.arrow,
+.uv-learn-more:focus-visible .circle .icon.arrow { background: #fff; transform: translate(1rem, 0); }
+.uv-learn-more:hover .button-text,
+.uv-learn-more:focus-visible .button-text { color: #fff; }
+.uv-learn-more:focus-visible { outline: 2px solid #5fe3cc; outline-offset: 4px; border-radius: 2rem; }
+
+/* ---------- Heart "like" checkbox ---------- */
+.uv-heart {
+  --heart-color: rgb(255, 91, 137);
+  position: relative;
+  width: 34px;
+  height: 34px;
+  transition: 0.3s;
+  flex: none;
+}
+.uv-heart .checkbox { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 20; cursor: pointer; margin: 0; }
+.uv-heart .svg-container { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+.uv-heart .svg-outline, .uv-heart .svg-filled { fill: var(--heart-color); position: absolute; width: 24px; height: 24px; }
+.uv-heart .svg-filled { animation: uv-heart-filled 1s; display: none; }
+.uv-heart .svg-celebrate {
+  position: absolute;
+  animation: uv-heart-celebrate 0.5s;
+  animation-fill-mode: forwards;
+  display: none;
+  stroke: var(--heart-color);
+  fill: var(--heart-color);
+  stroke-width: 2px;
+}
+.uv-heart .checkbox:checked ~ .svg-container .svg-filled { display: block; }
+.uv-heart .checkbox:checked ~ .svg-container .svg-celebrate { display: block; }
+.uv-heart .checkbox:focus-visible ~ .svg-container { outline: 2px solid var(--heart-color); outline-offset: 2px; border-radius: 50%; }
+@keyframes uv-heart-filled { 0% { transform: scale(0); } 25% { transform: scale(1.2); } 50% { transform: scale(1); filter: brightness(1.5); } }
+@keyframes uv-heart-celebrate { 0% { transform: scale(0); } 50% { opacity: 1; filter: brightness(1.5); } 100% { transform: scale(1.4); opacity: 0; display: none; } }
+
+/* ---------- Bookmark "save" checkbox ---------- */
+.uv-bookmark {
+  --icon-size: 22px;
+  --icon-secondary-color: rgba(255, 255, 255, 0.38);
+  --icon-hover-color: rgba(255, 255, 255, 0.7);
+  --icon-primary-color: #ffd23f;
+  --icon-circle-border: 1px solid var(--icon-primary-color);
+  --icon-circle-size: 35px;
+  --icon-anmt-duration: 0.3s;
+  position: relative;
+  display: inline-flex;
+  width: 34px; height: 34px;
+  align-items: center; justify-content: center;
+  flex: none;
+}
+.uv-bookmark input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.uv-bookmark .bookmark {
+  width: var(--icon-size);
+  height: auto;
+  fill: var(--icon-secondary-color);
+  cursor: pointer;
+  transition: 0.2s;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  transform-origin: top;
+}
+.uv-bookmark .bookmark svg { width: 100%; height: auto; display: block; }
+.uv-bookmark .bookmark::after {
+  content: "";
+  position: absolute;
+  width: 10px; height: 10px;
+  box-shadow: 0 30px 0 -4px var(--icon-primary-color), 30px 0 0 -4px var(--icon-primary-color),
+    0 -30px 0 -4px var(--icon-primary-color), -30px 0 0 -4px var(--icon-primary-color),
+    -22px 22px 0 -4px var(--icon-primary-color), -22px -22px 0 -4px var(--icon-primary-color),
+    22px -22px 0 -4px var(--icon-primary-color), 22px 22px 0 -4px var(--icon-primary-color);
+  border-radius: 50%;
+  transform: scale(0);
+}
+.uv-bookmark .bookmark::before { content: ""; position: absolute; border-radius: 50%; border: var(--icon-circle-border); opacity: 0; }
+.uv-bookmark:hover .bookmark { fill: var(--icon-hover-color); }
+.uv-bookmark input:checked + .bookmark::after {
+  animation: uv-circles var(--icon-anmt-duration) cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  animation-delay: var(--icon-anmt-duration);
+}
+.uv-bookmark input:checked + .bookmark {
+  fill: var(--icon-primary-color);
+  animation: uv-bookmark var(--icon-anmt-duration) forwards;
+  transition-delay: 0.3s;
+}
+.uv-bookmark input:checked + .bookmark::before {
+  animation: uv-circle var(--icon-anmt-duration) cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  animation-delay: var(--icon-anmt-duration);
+}
+.uv-bookmark input:focus-visible + .bookmark { outline: 2px solid var(--icon-primary-color); outline-offset: 4px; border-radius: 4px; }
+@keyframes uv-bookmark { 50% { transform: scaleY(0.6); } 100% { transform: scaleY(1); } }
+@keyframes uv-circle { from { width: 0; height: 0; opacity: 0; } 90% { width: var(--icon-circle-size); height: var(--icon-circle-size); opacity: 1; } to { opacity: 0; } }
+@keyframes uv-circles { from { transform: scale(0); } 40% { opacity: 1; } to { transform: scale(0.8); opacity: 0; } }
+
+/* ---------- Star rating ---------- */
+.uv-rating {
+  display: inline-flex;
+  flex-direction: row-reverse;   /* DOM order is 5..1 so the CSS sibling trick fills left-to-right */
+  justify-content: flex-end;
+  gap: 0.3rem;
+  --stroke: rgba(255, 255, 255, 0.45);
+  --fill: #ffc73a;
+}
+.uv-rating input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.uv-rating label { cursor: pointer; display: inline-flex; }
+.uv-rating svg {
+  width: var(--uv-star-size, 1.9rem);
+  height: var(--uv-star-size, 1.9rem);
+  overflow: visible;
+  fill: transparent;
+  stroke: var(--stroke);
+  stroke-linejoin: bevel;
+  stroke-dasharray: 12;
+  animation: uv-idle 4s linear infinite;
+  transition: stroke 0.2s, fill 0.5s;
+}
+@keyframes uv-idle { from { stroke-dashoffset: 24; } }
+.uv-rating label:hover svg { stroke: var(--fill); }
+.uv-rating input:focus-visible + label svg { stroke: var(--fill); filter: drop-shadow(0 0 4px var(--fill)); }
+.uv-rating input:checked ~ label svg {
+  transition: 0s;
+  animation: uv-idle 4s linear infinite, uv-yippee 0.75s backwards;
+  fill: var(--fill);
+  stroke: var(--fill);
+  stroke-opacity: 0;
+  stroke-dasharray: 0;
+  stroke-linejoin: miter;
+  stroke-width: 8px;
+}
+@keyframes uv-yippee {
+  0% { transform: scale(1); fill: var(--fill); fill-opacity: 0; stroke-opacity: 1; stroke: var(--stroke); stroke-dasharray: 10; stroke-width: 1px; stroke-linejoin: bevel; }
+  30% { transform: scale(0); fill: var(--fill); fill-opacity: 0; stroke-opacity: 1; stroke: var(--stroke); stroke-dasharray: 10; stroke-width: 1px; stroke-linejoin: bevel; }
+  30.1% { stroke: var(--fill); stroke-dasharray: 0; stroke-linejoin: miter; stroke-width: 8px; }
+  60% { transform: scale(1.2); fill: var(--fill); }
+}
+.uv-rating.readonly { pointer-events: none; --uv-star-size: 1.1rem; }
+
+/* ---------- Glass segmented control (generalised to any number of options) ---------- */
+.uv-glass-group {
+  --bg: rgba(255, 255, 255, 0.06);
+  --text: #d5e2df;
+  --n: 3;
+  --i: 0;
+  display: flex;
+  position: relative;
+  background: var(--bg);
+  border-radius: 1rem;
+  backdrop-filter: blur(12px);
+  box-shadow: inset 1px 1px 4px rgba(255, 255, 255, 0.2), inset -1px -1px 6px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+  width: 100%;
+}
+.uv-glass-group input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.uv-glass-group label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font-size: 13px;
+  padding: 0.62rem 0.4rem;
+  cursor: pointer;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text);
+  position: relative;
+  z-index: 2;
+  white-space: nowrap;
+  transition: color 0.3s ease-in-out;
+}
+.uv-glass-group label:hover { color: white; }
+.uv-glass-group input:checked + label { color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, 0.5); }
+.uv-glass-group input:focus-visible + label { outline: 2px solid #ffd27a; outline-offset: -3px; border-radius: 0.8rem; }
+.uv-glass-group .uv-glider {
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: calc(100% / var(--n));
+  transform: translateX(calc(var(--i) * 100%));
+  border-radius: 1rem;
+  z-index: 1;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(95, 227, 204, 0.3));
+  box-shadow: inset 0 0 0 1px rgba(95, 227, 204, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 18px rgba(95, 227, 204, 0.18);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease-in-out, box-shadow 0.4s ease-in-out;
+}
+
+/* ---------- Toggle switch (ON = glowing sun, OFF = sleeping moon) ---------- */
+.uv-switch {
+  display: inline-block;
+  --width-of-switch: 3.5em;
+  --height-of-switch: 2em;
+  --size-of-icon: 1.4em;
+  --slider-offset: 0.3em;
+  position: relative;
+  width: var(--width-of-switch);
+  height: var(--height-of-switch);
+  flex: none;
+  font-size: 14px;
+}
+.uv-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.uv-switch .slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 30px;
+}
+.uv-switch .slider:before {
+  position: absolute;
+  content: "";
+  height: var(--size-of-icon, 1.4em);
+  width: var(--size-of-icon, 1.4em);
+  border-radius: 20px;
+  left: var(--slider-offset, 0.3em);
+  top: 50%;
+  transform: translateY(-50%);
+  background: #303136;
+  box-shadow: inset -3px -2px 5px -2px #7cc9f2, inset -10px -4px 0 0 #cfe9f5;
+  transition: 0.4s;
+}
+.uv-switch input:checked + .slider { background-color: rgba(244, 173, 90, 0.22); border-color: rgba(244, 173, 90, 0.55); }
+.uv-switch input:checked + .slider:before {
+  left: calc(100% - (var(--size-of-icon, 1.4em) + var(--slider-offset, 0.3em)));
+  background: linear-gradient(40deg, #ff9f43, #ffd27a 70%);
+  box-shadow: 0 0 14px rgba(255, 179, 71, 0.65);
+}
+.uv-switch input:focus-visible + .slider { outline: 2px solid #ffd27a; outline-offset: 3px; }
+
+/* ---------- "finding [words]" loader ---------- */
+.uv-words-loader {
+  --bg-color: #081214;
+  background-color: var(--bg-color);
+  padding: 0.6rem 1.6rem;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: inline-block;
+}
+.uv-words-loader .loader {
+  color: rgb(150, 150, 170);
+  font-weight: 500;
+  font-size: 25px;
+  box-sizing: content-box;
+  height: 40px;
+  padding: 10px 10px;
+  display: flex;
+  border-radius: 8px;
+}
+.uv-words-loader .words { overflow: hidden; position: relative; }
+.uv-words-loader .words::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--bg-color) 10%, transparent 30%, transparent 70%, var(--bg-color) 90%);
+  z-index: 20;
+}
+.uv-words-loader .word { display: block; height: 100%; padding-left: 6px; color: #9fe9dc; animation: uv-spin-words 4s infinite; }
+@keyframes uv-spin-words {
+  10% { transform: translateY(-102%); } 25% { transform: translateY(-100%); }
+  35% { transform: translateY(-202%); } 50% { transform: translateY(-200%); }
+  60% { transform: translateY(-302%); } 75% { transform: translateY(-300%); }
+  85% { transform: translateY(-402%); } 100% { transform: translateY(-400%); }
+}
+
+/* ---------- Underline input with letter-wave label ---------- */
+.uv-field { position: relative; margin: 26px 0 18px; width: 100%; }
+.uv-field input {
+  background-color: transparent;
+  border: 0;
+  border-bottom: 2px rgba(255, 255, 255, 0.55) solid;
+  display: block;
+  width: 100%;
+  padding: 13px 0;
+  font-size: 17px;
+  color: #fff;
+  font-family: inherit;
+}
+.uv-field input:focus, .uv-field input:valid { outline: 0; border-bottom-color: #9fe9dc; }
+.uv-field label { position: absolute; top: 13px; left: 0; pointer-events: none; }
+.uv-field label span {
+  display: inline-block;
+  font-size: 17px;
+  min-width: 5px;
+  color: rgba(255, 255, 255, 0.85);
+  transition: 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+.uv-field input:focus + label span, .uv-field input:valid + label span { color: #9fe9dc; transform: translateY(-30px); }
+
+/* ---------- Glowing orb ---------- */
+.uv-orb {
+  --color-one: #9ff3e4;
+  --color-two: #f4ad5a;
+  --color-three: #9ff3e480;
+  --color-four: #f4ad5a80;
+  --color-five: #9ff3e440;
+  --time-animation: 2s;
+  --size: 1;
+  position: relative;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  transform: scale(var(--size));
+  box-shadow: 0 0 25px 0 var(--color-three), 0 20px 50px 0 var(--color-four);
+  animation: uv-colorize calc(var(--time-animation) * 3) ease-in-out infinite;
+}
+.uv-orb::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0;
+  width: 100px; height: 100px;
+  border-radius: 50%;
+  border-top: solid 1px var(--color-one);
+  border-bottom: solid 1px var(--color-two);
+  background: linear-gradient(180deg, var(--color-five), var(--color-four));
+  box-shadow: inset 0 10px 10px 0 var(--color-three), inset 0 -10px 10px 0 var(--color-four);
+}
+.uv-orb .box {
+  width: 100px; height: 100px;
+  background: linear-gradient(180deg, var(--color-one) 30%, var(--color-two) 70%);
+  mask: url(#uv-orb-clipping);
+  -webkit-mask: url(#uv-orb-clipping);
+}
+.uv-orb svg { position: absolute; }
+.uv-orb svg #uv-orb-clipping { filter: contrast(15); animation: uv-roundness calc(var(--time-animation) / 2) linear infinite; }
+.uv-orb svg #uv-orb-clipping polygon { filter: blur(7px); }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(1) { transform-origin: 75% 25%; transform: rotate(90deg); }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(2) { transform-origin: 50% 50%; animation: uv-rotation var(--time-animation) linear infinite reverse; }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(3) { transform-origin: 50% 60%; animation: uv-rotation var(--time-animation) linear infinite; animation-delay: calc(var(--time-animation) / -3); }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(4) { transform-origin: 40% 40%; animation: uv-rotation var(--time-animation) linear infinite reverse; }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(5) { transform-origin: 40% 40%; animation: uv-rotation var(--time-animation) linear infinite reverse; animation-delay: calc(var(--time-animation) / -2); }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(6) { transform-origin: 60% 40%; animation: uv-rotation var(--time-animation) linear infinite; }
+.uv-orb svg #uv-orb-clipping polygon:nth-child(7) { transform-origin: 60% 40%; animation: uv-rotation var(--time-animation) linear infinite; animation-delay: calc(var(--time-animation) / -1.5); }
+@keyframes uv-rotation { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+@keyframes uv-roundness { 0% { filter: contrast(15); } 20% { filter: contrast(3); } 40% { filter: contrast(3); } 60% { filter: contrast(15); } 100% { filter: contrast(15); } }
+@keyframes uv-colorize { 0% { filter: hue-rotate(0deg); } 25% { filter: hue-rotate(-12deg); } 50% { filter: hue-rotate(-24deg); } 75% { filter: hue-rotate(-12deg); } 100% { filter: hue-rotate(0deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .uv-space-btn, .uv-space-btn .uv-circle, .uv-space-btn .uv-stars::after, .uv-space-btn .uv-stars::before,
+  .uv-rating svg, .uv-orb, .uv-orb svg #uv-orb-clipping, .uv-orb svg #uv-orb-clipping polygon { animation: none !important; }
+}

@@ -1,0 +1,5 @@
+flask>=3.0
+numpy>=1.26
+scikit-learn>=1.4
+matplotlib>=3.8   # only needed for evaluation charts
+pytest>=8.0       # only needed to run the tests

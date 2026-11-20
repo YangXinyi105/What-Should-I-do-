@@ -1,0 +1,30 @@
+FreeHour – 打开就能用的完整程序
+==================================
+
+一、启动
+  双击「双击启动FreeHour.bat」。几秒后浏览器会自动打开 http://127.0.0.1:5000
+  演示账号：demo    密码：freehour-demo    也可以自己注册新账号。
+  用完直接关闭黑色命令窗口，程序就停止了。
+
+二、第一次在别的电脑上用
+  1. 先安装 Python 3.10 或更新版本：https://www.python.org/downloads/
+     安装时一定要勾选「Add python.exe to PATH」。
+  2. 双击「双击启动FreeHour.bat」。如果这台电脑的 Python 还没装依赖，
+     会自动在本文件夹建一个 .venv 运行环境并联网安装（大约 2 到 5 分钟，只需要一次），
+     依赖装在本文件夹里，不占 C 盘，也不留 pip 缓存。之后再双击就是秒开。
+  3. 本机（组长电脑）的 Python 已装好全部依赖，直接双击即可。
+
+三、其他按钮
+  「重置数据并启动.bat」：删除并重建已明确决定丢弃的演示数据库；它不是旧库升级入口。
+  「运行测试.bat」：检查数据集并运行 155 个自动测试，应显示“0 problems”和“155 passed”。
+
+四、说明
+  - 4.0 按当前点赞/不喜欢/评分计算兴趣偏移，撤销会恢复相应贡献；收藏不改变标签权重。
+  - 新数据库标记为 SQLite user_version=4。已初始化的旧版或其他版本数据库会在写入前被拒绝，原文件保持不变；未初始化的空库可以使用。
+  - 旧资料请用原 v3 程序读取或导出；4.0 使用独立程序文件夹中的新数据库，不自动推测迁移。
+  - evaluation/results 保留 2026 年 11 月 4 日的历史评估，当前检查记录见 docs/VERIFICATION_4.json。
+  - 背景视频来自 MotionSites（默认“Misty lake”湖面场景），需要联网；断网时自动显示粒子动画，不影响使用。可在页面底部 Scene 切换场景。
+  - 3.0 版界面参考 Active Theory 改为深色 + 青绿 + 琥珀配色；代码同时在 GitHub：https://github.com/TonyKai2005/FreeHour_GitHub
+  - 数据库文件在 instance\freehour.db，第一次启动时自动生成（约 1 秒）。
+  - 这是 4.0 本地初稿，包含完整源码及反馈状态修复；尚未发布到 GitHub。
+  - 命令行方式（不用双击）：在本文件夹打开终端，运行 pip install -r requirements.txt，然后 python run.py

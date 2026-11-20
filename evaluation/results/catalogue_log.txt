@@ -1,0 +1,13 @@
+{
+  "command": [
+    "python",
+    "-B",
+    "-m",
+    "freehour.catalogue"
+  ],
+  "started_at": "2026-11-04T12:08:27.185013+00:00",
+  "elapsed_seconds": 0.13,
+  "exit_code": 0,
+  "stdout": "180 activities, 10 categories, 61 tags, 0 problems, unused tags: none\n",
+  "stderr": ""
+}

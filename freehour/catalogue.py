@@ -1,0 +1,220 @@
+"""Loading and validating the FreeHour activity catalogue.
+
+The catalogue lives in data/activities.csv so that non-programmers can edit it
+in a spreadsheet. Every row is checked against the controlled vocabulary in
+data/tags.json; run `python -m freehour.catalogue` before committing changes.
+"""
+import csv
+import json
+import sys
+from pathlib import Path
+
+DATA_DIR = Path(__file__).parent / "data"
+
+TIMES = ("morning", "afternoon", "evening", "night")
+COMPANY = ("solo", "friends", "date", "family")
+SEASONS = ("spring", "summer", "autumn", "winter")
+WEATHER = ("sunny", "cloudy", "rainy", "hot", "cold")
+AVOIDABLE_WEATHER = ("rainy", "hot", "cold")
+SETTINGS = ("indoor", "outdoor", "either")
+LOCATIONS = ("campus", "nearby", "home", "city", "daytrip")
+FIELDS = ("id", "title", "emoji", "category", "tags", "cost_cny", "duration_min", "setting",
+          "energy", "social", "times", "seasons", "avoid_weather", "location", "accessible",
+          "eco", "screen", "description")
+INTEGER_FIELDS = ("id", "cost_cny", "duration_min", "energy")
+BOOLEAN_FIELDS = ("accessible", "eco", "screen")
+
+# Shorthands allowed in the CSV so rows stay readable.
+_EXPAND = {"social": ("any", COMPANY), "times": ("any", TIMES), "seasons": ("all", SEASONS)}
+
+
+def load_vocabulary(path=None):
+    """Return the parsed tags.json (groups, categories) plus a flat tag list."""
+    with open(path or DATA_DIR / "tags.json", encoding="utf-8") as f:
+        vocab = json.load(f)
+    vocab["tags"] = [t for group in vocab["groups"] for t in group["tags"]]
+    return vocab
+
+
+def _split(value):
+    return [v.strip() for v in value.split(";") if v.strip()]
+
+
+def _parse_row(row):
+    for field in FIELDS:
+        if not isinstance(row.get(field), str):
+            raise ValueError(f"missing value for {field}")
+    for field in BOOLEAN_FIELDS:
+        if row[field].strip() not in ("0", "1"):
+            raise ValueError(f"{field} must be 0 or 1")
+    numbers = {}
+    for field in INTEGER_FIELDS:
+        try:
+            numbers[field] = int(row[field])
+        except ValueError:
+            raise ValueError(f"{field} must be a whole number") from None
+    activity = {
+        "id": numbers["id"],
+        "title": row["title"].strip(),
+        "emoji": row["emoji"].strip(),
+        "category": row["category"].strip(),
+        "tags": _split(row["tags"]),
+        "cost_cny": numbers["cost_cny"],
+        "duration_min": numbers["duration_min"],
+        "setting": row["setting"].strip(),
+        "energy": numbers["energy"],
+        "avoid_weather": _split(row["avoid_weather"]),
+        "location": row["location"].strip(),
+        "accessible": row["accessible"].strip() == "1",
+        "eco": row["eco"].strip() == "1",
+        "screen": row["screen"].strip() == "1",
+        "description": row["description"].strip(),
+    }
+    for field, (shorthand, everything) in _EXPAND.items():
+        values = _split(row[field])
+        activity[field] = list(everything) if values == [shorthand] else values
+    return activity
+
+
+def load_activities(path=None):
+    """Read the catalogue CSV into a list of plain dicts (JSON-friendly)."""
+    with open(path or DATA_DIR / "activities.csv", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        if (reader.fieldnames is None or len(reader.fieldnames) != len(FIELDS)
+                or set(reader.fieldnames) != set(FIELDS)):
+            raise ValueError("CSV header must contain each catalogue column exactly once: " + ", ".join(FIELDS))
+        activities = []
+        for row in reader:
+            try:
+                if None in row:
+                    raise ValueError("more values than header columns")
+                activities.append(_parse_row(row))
+            except ValueError as exc:
+                raise ValueError(f"CSV line {reader.line_num}: {exc}") from None
+        return activities
+
+
+def cost_band(cost):
+    """0 = free, 1 = up to 50 CNY, 2 = up to 150 CNY, 3 = more."""
+    if cost == 0:
+        return 0
+    if cost <= 50:
+        return 1
+    if cost <= 150:
+        return 2
+    return 3
+
+
+def validate(activities, vocab):
+    """Return a list of human-readable problems; an empty list means valid."""
+    problems = []
+    if not activities:
+        return ["catalogue must contain at least one activity"]
+    known_tags = set(vocab["tags"])
+    seen_ids, seen_titles = set(), set()
+    for row_number, a in enumerate(activities, 1):
+        if not isinstance(a, dict):
+            problems.append(f"row {row_number}: activity must be an object")
+            continue
+        missing = [field for field in FIELDS if field not in a]
+        if missing:
+            problems.append(f"row {row_number}: missing fields {', '.join(missing)}")
+            continue
+        where = f"row id={a['id']} ({a['title']})"
+        types_valid = True
+        for field in FIELDS:
+            expected = (int if field in INTEGER_FIELDS else bool if field in BOOLEAN_FIELDS
+                        else list if field in ("tags", "social", "times", "seasons", "avoid_weather") else str)
+            if type(a[field]) is not expected:
+                problems.append(f"{where}: {field} must be {expected.__name__}")
+                types_valid = False
+            elif expected is list and any(not isinstance(value, str) for value in a[field]):
+                problems.append(f"{where}: {field} must contain strings")
+                types_valid = False
+        if not types_valid:
+            continue
+        if a["id"] <= 0:
+            problems.append(f"{where}: id must be a positive integer")
+        for field in ("title", "emoji"):
+            if not a[field].strip():
+                problems.append(f"{where}: {field} must not be empty")
+        if a["id"] in seen_ids:
+            problems.append(f"{where}: duplicate id")
+        title = a["title"].strip().casefold()
+        if title in seen_titles:
+            problems.append(f"{where}: duplicate title")
+        seen_ids.add(a["id"])
+        seen_titles.add(title)
+
+        if a["category"] not in vocab["categories"]:
+            problems.append(f"{where}: unknown category '{a['category']}'")
+        if not 1 <= len(a["tags"]) <= 5:
+            problems.append(f"{where}: needs 1-5 tags, has {len(a['tags'])}")
+        for tag in a["tags"]:
+            if tag not in known_tags:
+                problems.append(f"{where}: tag '{tag}' is not in tags.json")
+        for field in ("tags", "social", "times", "seasons", "avoid_weather"):
+            if len(a[field]) != len(set(a[field])):
+                problems.append(f"{where}: {field} contains duplicates")
+        if a["setting"] not in SETTINGS:
+            problems.append(f"{where}: bad setting '{a['setting']}'")
+        if a["location"] not in LOCATIONS:
+            problems.append(f"{where}: bad location '{a['location']}'")
+        if a["energy"] not in (1, 2, 3):
+            problems.append(f"{where}: energy must be 1, 2 or 3")
+        if a["cost_cny"] < 0:
+            problems.append(f"{where}: negative cost")
+        if not 5 <= a["duration_min"] <= 1440:
+            problems.append(f"{where}: duration must be 5-1440 minutes")
+        for field, allowed in (("social", COMPANY), ("times", TIMES), ("seasons", SEASONS),
+                               ("avoid_weather", AVOIDABLE_WEATHER)):
+            for value in a[field]:
+                if value not in allowed:
+                    problems.append(f"{where}: bad {field} value '{value}'")
+        for field in ("social", "times", "seasons"):
+            if not a[field]:
+                problems.append(f"{where}: {field} must not be empty")
+        if a["setting"] == "outdoor" and "rainy" not in a["avoid_weather"]:
+            problems.append(f"{where}: outdoor activity should avoid rainy weather")
+        if len(a["description"].strip()) < 30:
+            problems.append(f"{where}: description is too short")
+    return problems
+
+
+def summary(activities, vocab):
+    """Small statistics block used by the Insights page and the README."""
+    per_category = {}
+    tag_counts = {t: 0 for t in vocab["tags"]}
+    for a in activities:
+        per_category[a["category"]] = per_category.get(a["category"], 0) + 1
+        for t in a["tags"]:
+            tag_counts[t] += 1
+    return {
+        "activities": len(activities),
+        "categories": len(per_category),
+        "tags": len(vocab["tags"]),
+        "per_category": per_category,
+        "tag_counts": tag_counts,
+        "free": sum(a["cost_cny"] == 0 for a in activities),
+        "indoor": sum(a["setting"] == "indoor" for a in activities),
+        "accessible": sum(a["accessible"] for a in activities),
+        "eco": sum(a["eco"] for a in activities),
+    }
+
+
+if __name__ == "__main__":
+    vocabulary = load_vocabulary()
+    try:
+        items = load_activities()
+    except ValueError as exc:
+        print("PROBLEM:", exc)
+        sys.exit(1)
+    issues = validate(items, vocabulary)
+    for issue in issues:
+        print("PROBLEM:", issue)
+    if issues:
+        sys.exit(1)
+    stats = summary(items, vocabulary)
+    unused = [t for t, n in stats["tag_counts"].items() if n == 0]
+    print(f"{stats['activities']} activities, {stats['categories']} categories, "
+          f"{stats['tags']} tags, {len(issues)} problems, unused tags: {unused or 'none'}")
