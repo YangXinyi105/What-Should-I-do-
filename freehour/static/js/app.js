@@ -604,7 +604,7 @@
     const reasons = item.reasons;
     const panelId = `why-${a.id}-${Math.random().toString(36).slice(2, 7)}`;
     const comps = item.components;
-    const bars = [["Aggregate popularity", comps.popularity], ["Fits right now", comps.context]];
+    const bars = [[personalised ? "Popularity for your interests" : "Aggregate popularity", comps.popularity], ["Fits right now", comps.context]];
     if (personalised) bars.unshift(["Your interests", comps.content], ["Item-based CF", comps.collaborative]);
     const panel = h("div", { class: "why-panel", id: panelId },
       reasons.length > 3 ? h("ul", { class: "reasons" }, reasons.slice(3).map((r) => h("li", {}, r))) : null,
@@ -909,7 +909,7 @@
           step("Your interests", "Content-based filtering compares the tags and descriptions of each activity (TF-IDF vectors) with your interest tags, ratings and preferences."),
           step("Related activities", "The model checks which activities you have rated or reacted to are among this candidate’s neighbours. A neighbour supports the collaborative signal when its similarity is at least 0.15. Coverage is the fraction of your feedback activities that qualify."),
           step("Confidence-weighted hybrid", "For each candidate, the collaborative share is 0.30 × n/(n + 8) × mean similarity of supporting neighbours × coverage. Here n counts distinct activities you have rated or reacted to. Adding feedback about unrelated activities can lower this share by reducing coverage. With no usable prediction, the content signal carries the personalised blend."),
-          step("Rank and diversify", "The personalised blend supplies 90% of relevance and aggregate popularity supplies 10%. Context fit adjusts relevance before a diversity step spreads the list across activities. With personalisation off, the ranking uses only popularity and your selected situation."),
+          step("Rank and diversify", "Popularity supplies 10% of relevance. As you give feedback, it favours activities often enjoyed alongside your interests. Context fit and diversity then shape the list. With personalisation off, the ranking uses aggregate popularity and your selected situation."),
           step("Explain", "Every card says why it was chosen and shows how the score was built, so you can judge the suggestion yourself."))),
       h("section", { class: "glass panel" }, h("h3", {}, "What data is used — and what is not"),
         h("div", { class: "table-wrap" }, h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", {}, "Data"), h("th", {}, "Why"), h("th", {}, "Your control"))),

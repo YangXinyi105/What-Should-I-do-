@@ -39,6 +39,11 @@ class ItemCF:
         self.item_ids = list(item_ids)
         self.index = {i: k for k, i in enumerate(self.item_ids)}
         m = _rating_matrix(ratings, self.item_ids)
+        # Cosine co-occurrence among activities rated at least four by the same user.
+        liked = (m >= 4).astype(float)
+        scale = np.sqrt(liked.sum(axis=0) + 5)
+        self.co_likes = (liked.T @ liked) / np.outer(scale, scale)
+        np.fill_diagonal(self.co_likes, 0.0)
         self.global_mean = float(np.nanmean(m)) if ratings else 3.0
 
         mask = ~np.isnan(m)

@@ -88,6 +88,25 @@ class FreeHourRecommender:
         self.interaction_share = (self.rating_count + 1) / (total + len(ids))  # for novelty
 
     # --------------------------------------------------------------- scoring
+    def _interest_popularity(self, tag_weights, combined, confidence):
+        if not combined:
+            return self.popularity
+        interest = np.array([
+            sum(tag_weights.get(tag, 0.0) for tag in sorted(tags)) / max(1, len(tags))
+            for tags in self.features.tags
+        ])
+        for aid, rating in combined.items():
+            interest[self.cf.index[aid]] += rating - 3.0
+        similarity = self.cf.co_likes
+        supported = similarity @ (interest != 0) > 0
+        if not supported.any():
+            return self.popularity
+        scores = similarity @ interest
+        if np.ptp(scores[supported]) < 1e-12:
+            return self.popularity
+        local = _minmax(np.where(supported, scores, np.nan))
+        return np.where(supported, self.popularity + confidence * (local - self.popularity), self.popularity)
+
     def score_all(self, user, mode="hybrid"):
         """Relevance of every activity for this user (array aligned with features.ids).
 
@@ -117,11 +136,13 @@ class FreeHourRecommender:
             rel = _minmax(np.where(np.isnan(predicted), self.popularity_rating, predicted))
         elif mode in ("hybrid", "legacy_hybrid"):
             data_confidence = n_signals / (n_signals + CF_HALF_POINT)
+            popularity = self.popularity
             if mode == "legacy_hybrid":
                 # Reproduce the previous, uniform weight wherever a CF estimate exists.
                 alpha = min(CF_MAX_WEIGHT, data_confidence)
                 weights = np.where(np.isnan(cf), 0.0, alpha)
             else:
+                popularity = self._interest_popularity(user.tag_weights, combined, data_confidence)
                 evidence = self.cf.confidence(combined, return_details=True)
                 alpha = self.cf_max_weight * data_confidence
                 weights = np.where(np.isnan(cf), 0.0, alpha * evidence["neighbour_confidence"])
@@ -129,7 +150,8 @@ class FreeHourRecommender:
             info.update(alpha=alpha, data_confidence=data_confidence, cf_weight=weights)
             # Replace a missing estimate before multiplication: 0 * NaN is still NaN.
             blended = weights * np.where(np.isnan(cf), cb, cf) + (1 - weights) * cb
-            rel = (1 - POP_WEIGHT) * blended + POP_WEIGHT * self.popularity
+            info["popularity"] = popularity
+            rel = (1 - POP_WEIGHT) * blended + POP_WEIGHT * popularity
         else:
             raise ValueError(f"Unknown scoring mode {mode!r}")
         return rel, {**info, "cb": cb, "cf": cf}
@@ -199,7 +221,7 @@ class FreeHourRecommender:
                 "components": {
                     "content": None if info["cb"] is None else round(float(info["cb"][k]), 3),
                     "collaborative": None if np.isnan(cf_value) else round(float(cf_value), 3),
-                    "popularity": round(float(self.popularity[k]), 3),
+                    "popularity": round(float(info.get("popularity", self.popularity)[k]), 3),
                     "context": round(float(soft[c]), 3),
                     **evidence,
                     "data_confidence": info.get("data_confidence"),

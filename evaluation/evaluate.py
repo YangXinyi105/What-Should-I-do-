@@ -521,7 +521,7 @@ def compute_run(output, pilot, chart_issue):
     issues = validate(activities, vocab)
     if issues:
         raise ValueError("Invalid activity catalogue: " + "; ".join(issues))
-    protocol = {"version": 4, "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mode": "pilot" if pilot else "full",
+    protocol = {"version": 5, "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mode": "pilot" if pilot else "full",
                 "primary_seed": 2026, "primary_status": "previously inspected benchmark", "replication_seeds": list(seeds[1:]),
                 "validation_seed": 99, "primary_comparison": "confidence-weighted minus global hybrid before context and MMR",
                 "neighbour_similarity_floor": MIN_NEIGHBOUR_SIMILARITY, "validation_caps": list(CAPS), "deployed_cap": DEPLOYED_CAP, "users_per_seed": n_users,

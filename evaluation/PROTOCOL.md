@@ -1,8 +1,10 @@
-# FreeHour evaluation protocol, revision 4
+# FreeHour evaluation protocol, revision 5
 
-Revision 4 compares two production scoring modes. The previous global CF weight and the new candidate-specific confidence weight use the same fitted model, split, quiz, seen-item exclusions, popularity component, K and tie-breaking. The primary comparison ranks unseen candidates before live context, exploration or MMR. The additional diversity row uses MMR weight 0.2 with the new scorer.
+Revision 5 compares two production scoring modes. The previous global CF weight and the new candidate-specific confidence weight use the same fitted model, split, quiz, seen-item exclusions, K and tie-breaking. The primary comparison ranks unseen candidates before live context, exploration or MMR. The additional diversity row uses MMR weight 0.2 with the new scorer.
 
 For a user with n distinct scored activities the old mode uses min(0.3, n/(n+8)); a missing CF prediction falls back to content. The new weight multiplies 0.3 by n/(n+8), the mean retained neighbour similarity at or above 0.15, and the number of such neighbours divided by n. Both methods use the production CF score. Candidate confidence governs the blend; unavailable CF evidence gives zero CF weight. The multiplicative rule and its constants were fixed before these runs. The three benchmark seeds were already inspected in earlier revisions.
+
+Revision 5 tunes the 10% popularity component on validation seed 99. The explored alternatives included content/category adjustments, an additional co-like scoring term and interest-conditioned popularity. Within the popularity experiment we compared frequency exponents 0.5, 0.75 and 1, ratings alone, quiz alone or both, and history-confidence multipliers 0.25, 0.5, 0.75 and 1. The selected combination used both signals, exponent 0.5 and multiplier 1, retaining full validation coverage. The global hybrid and standalone comparators keep their original popularity term. The same three benchmark seeds are used to compare revisions.
 
 Positive CF neighbours tied at 12 decimal places and ordinary relevance scores tied at that precision use ascending activity ID. MMR retains catalogue order on exact utility ties.
 

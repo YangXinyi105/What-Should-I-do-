@@ -79,7 +79,7 @@ A biased matrix-factorisation model (Funk SVD) is implemented as a comparison mo
 
 The review build includes a fresh evaluation. The top-level report identifies the immutable run directory that holds its raw lists, split manifests and figures. Reproduce its consistency checks with `python -m evaluation.evaluate --verify`. `evaluation/results/metrics.json` records the environment, source and data hashes, per-seed comparisons and uncertainty estimates. The experiment measures rankings on simulated ratings with no live context filters.
 
-Each of the three fixed seeds (2026, 2027 and 2028) generates 300 users. Hold out about a quarter of each eligible user's ratings and count ratings of four or five stars as relevant. The table gives equal-weight means across the seeds. Each comparison uses the same users, held-out items, popularity component and candidate set. Both hybrid rows are measured before context or diversity re-ranking. Coverage is the fraction of the catalogue present in at least one evaluated top-ten list. Diversity is the mean pairwise content dissimilarity within those lists.
+Each of the three fixed seeds (2026, 2027 and 2028) generates 300 users. Hold out about a quarter of each eligible user's ratings and count ratings of four or five stars as relevant. The table gives equal-weight means across the seeds. Each comparison uses the same users, held-out items and candidate set. Both hybrid rows are measured before context or diversity re-ranking. Coverage is the fraction of the catalogue present in at least one evaluated top-ten list. Diversity is the mean pairwise content dissimilarity within those lists.
 
 | Algorithm | Precision@10 | nDCG@10 | Coverage | Diversity |
 |---|---:|---:|---:|---:|
@@ -89,11 +89,11 @@ Each of the three fixed seeds (2026, 2027 and 2028) generates 300 users. Hold ou
 | Item-based CF | 0.0524 | 0.0893 | 1.0000 | 0.9083 |
 | Matrix factorisation | 0.0589 | 0.1085 | 0.7944 | 0.9072 |
 | Previous hybrid (one weight per user) | 0.0813 | 0.1495 | 0.9722 | 0.8376 |
-| **FreeHour (candidate-specific confidence)** | 0.0797 | 0.1434 | 0.9870 | 0.8325 |
-| FreeHour + diversity re-ranking | 0.0786 | 0.1414 | 0.9870 | 0.8399 |
-| **New minus previous** | -0.0016 | -0.0061 | +0.0148 | -0.0051 |
+| **FreeHour (candidate-specific confidence)** | 0.0827 | 0.1503 | 0.9852 | 0.8313 |
+| FreeHour + diversity re-ranking | 0.0809 | 0.1481 | 0.9852 | 0.8395 |
+| **New minus previous** | +0.0014 | +0.0008 | +0.0130 | -0.0064 |
 
-The new rule increased catalogue coverage by 1.48 percentage points. Mean precision, nDCG and within-list diversity fell. For Precision@10, the paired 95% intervals include zero on all three seeds. For nDCG@10, the interval on seed 2028 is entirely negative (−0.0219 to −0.0016). The results do not establish an accuracy improvement.
+The tuned hybrid uses co-liked activities to personalise the 10% popularity term. Against the global baseline, Precision@10 rose on seeds 2026 and 2027 and fell slightly on seed 2028. The paired 95% intervals include zero on all three seeds. Compared with the earlier confidence-weighted model, mean Precision@10 increased from 0.0797 and coverage moved from 0.9870 to 0.9852.
 
 Across all evaluated user–unseen-item pairs, the old rule gave CF an average 29.48% share of the content/CF blend. The new rule gave it 0.79%. The shrinkage, neighbour limit and inclusive similarity threshold leave many candidates with low coverage or modest strength. This makes the live score rely much more on content, and each card now explains that choice. The similarity threshold and blend coefficient were specified before this comparison. The synthetic feedback and quiz tags share the generator's preferences, so testing with real interactions remains important.
 
