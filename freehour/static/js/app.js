@@ -954,7 +954,7 @@
     if (ev && ev.algorithms) {
       const keys = ["precision@10", "recall@10", "ndcg@10", "hit_rate@10", "coverage", "diversity", "novelty"];
       const best = {};
-      keys.forEach((k) => { best[k] = Math.max(...ev.algorithms.map((r) => r[k])); });
+      keys.forEach((k) => { best[k] = Math.max(...ev.algorithms.map((r) => r[k]).filter(Number.isFinite)); });
       sections.push(h("section", { class: "glass panel" }, h("h3", {}, "Offline evaluation (held-out ratings)"),
         h("p", { class: "faint" }, ev.note),
         ev.protocol?.version >= 4 ? h("p", { class: "faint" }, "Hybrid (FreeHour) uses candidate-level confidence. Hybrid (global baseline) uses one collaborative weight for all candidates with predictions. Hybrid + diversity reorders the confidence-weighted results.") : null,
@@ -962,7 +962,8 @@
         h("div", { class: "table-wrap" }, h("table", { class: "data" },
           h("thead", {}, h("tr", {}, h("th", {}, "Algorithm"), keys.map((k) => h("th", {}, k)))),
           h("tbody", {}, ev.algorithms.map((r) => h("tr", { class: r.name.startsWith("Hybrid") ? "best" : null }, h("td", {}, r.name),
-            keys.map((k) => h("td", { class: "num" }, (r[k] === best[k] ? "★ " : "") + r[k].toFixed(3))))))))));
+            keys.map((k) => h("td", { class: "num" }, Number.isFinite(r[k])
+              ? (r[k] === best[k] ? "★ " : "") + r[k].toFixed(3) : "N/A")))))))));
     } else {
       const reason = d.evaluation_status === "unavailable"
         ? "The saved evaluation could not be read. Restore the results folder or run “python -m evaluation.evaluate” again."

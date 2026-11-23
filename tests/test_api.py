@@ -429,6 +429,17 @@ def test_api_wrong_method_keeps_allow_header(client):
     assert "POST" in response.allow
 
 
+def test_partial_metrics_survive_alongside_live_stats(client, tmp_path, monkeypatch):
+    import freehour.app as webapp
+
+    monkeypatch.setattr(webapp, "RESULTS_DIR", tmp_path)
+    rows = [{"name": "Content", "precision@10": 0.25}, {"name": "CF", "coverage": 0}]
+    (tmp_path / "metrics.json").write_text(json.dumps({"algorithms": rows}), encoding="utf-8")
+    body = client.get("/api/insights").get_json()
+    assert body["dataset"]["activities"] == 180
+    assert body["evaluation"]["algorithms"] == rows
+
+
 def test_bad_offline_evaluation_keeps_live_insights_usable(client, tmp_path, monkeypatch):
     import freehour.app as webapp
 

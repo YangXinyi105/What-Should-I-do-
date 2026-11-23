@@ -217,6 +217,28 @@ test("a stalled startup can be retried and a late route failure cannot replace a
 });
 
 
+test("partial evaluation metrics render alongside live statistics", async () => {
+  const browser = await chromium.launch({ channel: process.env.FREEHOUR_CHROMIUM_CHANNEL });
+  try {
+    const page = await browser.newPage();
+    await page.route("**/api/insights", async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.evaluation = { algorithms: [{ name: "Content", "precision@10": 0.25 }, { name: "CF", coverage: 0 }] };
+      await route.fulfill({ json: data });
+    });
+    await page.goto(base + "/#/insights");
+    await page.getByRole("heading", { name: "Data and evaluation" }).waitFor({ timeout: 5000 });
+    assert.equal(await page.locator(".tile").filter({ has: page.getByText("Activities", { exact: true }) }).locator(".v").innerText(), "180");
+    const cells = page.getByRole("row", { name: /^Content / }).getByRole("cell");
+    assert.equal(await cells.nth(1).innerText(), "★ 0.250");
+    assert.equal(await cells.nth(2).innerText(), "N/A");
+    assert.equal(await page.getByRole("row", { name: /^CF / }).getByRole("cell").nth(5).innerText(), "★ 0.000");
+  } finally {
+    await browser.close();
+  }
+});
+
 test("retrying a committed save after a lost response keeps one bookmark", async () => {
   const browser = await chromium.launch({ channel: process.env.FREEHOUR_CHROMIUM_CHANNEL });
   try {

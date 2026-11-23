@@ -299,10 +299,12 @@ def create_app(db_path=None, synthetic_users=300):
             fields = ("precision@10", "recall@10", "ndcg@10", "hit_rate@10", "coverage", "diversity", "novelty")
             if not isinstance(rows, list) or any(
                 not isinstance(row, dict) or not isinstance(row.get("name"), str)
-                or any(type(row.get(field)) not in (int, float) for field in fields)
+                or any(row.get(field) is not None and type(row[field]) not in (int, float) for field in fields)
                 for row in rows
             ):
                 raise ValueError("Invalid evaluation comparison data")
+            if rows and not any(row.get(field) is not None for row in rows for field in fields):
+                raise ValueError("Evaluation contains no comparison metrics")
             directory = artifact_directory(RESULTS_DIR, metrics)
             # Historical reports store charts beside metrics.json, without a manifest.
             declared = metrics.get("charts", PUBLIC_CHARTS)
