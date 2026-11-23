@@ -7,7 +7,7 @@ relaxed. If fewer than `min_results` activities survive, softer rules are
 relaxed one by one and the user is told exactly what was relaxed.
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import math
 
 from ..catalogue import COMPANY, SEASONS, TIMES, WEATHER
@@ -53,8 +53,13 @@ class Context:
 
     @classmethod
     def from_dict(cls, data, now=None, strict=False):
-        """Validate JSON context; the API rejects bad values, direct callers get defaults."""
-        now = now or datetime.now()
+        """Parse controls, clamping finite numbers. A naive test clock denotes Wuhan local time."""
+        # The catalogue is local to Wuhan. Host time may belong to the marker's country.
+        wuhan = timezone(timedelta(hours=8))
+        if now is None:
+            now = datetime.now(wuhan)
+        elif now.tzinfo is not None:
+            now = now.astimezone(wuhan)
         if data is None:
             data = {}
         if not isinstance(data, dict):
@@ -110,7 +115,7 @@ class Context:
 
 
 def fits(a, ctx, relaxed=frozenset()):
-    """Hard rules. `relaxed` lists the soft rules currently switched off."""
+    """Apply absolute limits plus any soft constraints still active."""
     # Never relaxed: money, safety, season and accessibility.
     if a["cost_cny"] > ctx.budget:
         return False
@@ -143,7 +148,9 @@ def candidates(activities, ctx, min_results=6):
             break
         relaxed.append(rule)
         pool = [a for a in activities if fits(a, ctx, frozenset(relaxed))]
-    return pool, relaxed
+    # Describe only constraints actually exceeded by a returned candidate.
+    used = [rule for rule in relaxed if any(not fits(a, ctx, set(relaxed) - {rule}) for a in pool)]
+    return pool, used
 
 
 def soft_score(a, ctx):
@@ -201,5 +208,5 @@ def reasons(a, ctx):
     if ctx.prefer_eco and a["eco"]:
         out.append("Low-carbon choice")
     if ctx.accessible_only and a["accessible"]:
-        out.append("Step-free and accessible")
+        out.append("Listed as step-free in the catalogue")
     return out

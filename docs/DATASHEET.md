@@ -33,7 +33,7 @@ in the accompanying change record.
   8 seeded ratings and any later user interactions.
 
 ## Validation and import
-`python -m freehour.catalogue` checks the catalogue. The CSV must have all 18 columns exactly once, with `0` or
+`python -m freehour.catalogue` checks the catalogue. Both files accept UTF-8 with or without a byte-order mark. The vocabulary loader checks the group names and icons, unique tags, category labels and six-digit colour values before import. A repeated JSON key is rejected. The CSV must have all 18 columns exactly once, with `0` or
 `1` in each flag column. Invalid flags and malformed rows produce an error with the CSV line number. Parsed
 records must have unique positive IDs, non-empty titles and emoji, known categories and tags, whole-number
 non-negative costs, durations from 5 to 1,440 minutes, and energy levels from 1 to 3. Lists must use the allowed
@@ -48,7 +48,7 @@ dataset. The GitHub Actions workflow contains the same structural checks. Venue 
 ## Simulated ratings
 `freehour/synthetic.py::generate` creates ratings from its explicit persona rules. Its default
 configuration uses NumPy's random generator with seed 2026 and 300 users. Each user combines a primary persona
-with weight 0.7 and a secondary persona with weight 0.3, plus preference noise. Each rates 12–45 distinct
+with weight 0.7 and a secondary persona with weight 0.3, plus preference noise. For the published catalogue each rates 12–45 distinct
 activities sampled with probabilities determined by tag affinity and simulated exposure. Tag affinity, energy,
 budget sensitivity and simulated activity quality determine the rating, with added noise and rounding to 1–5.
 The parameters define the development simulation.

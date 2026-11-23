@@ -3,23 +3,26 @@ import argparse
 import copy
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import platform
 import random
+import shutil
+import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import numpy as np
 
-from freehour.catalogue import load_activities, load_vocabulary, summary  # noqa: E402
-from freehour.recommender import FreeHourRecommender, UserProfile  # noqa: E402
-from freehour.recommender import hybrid, metrics as m  # noqa: E402
-from freehour.recommender.collaborative import MatrixFactorisation  # noqa: E402
-from freehour.synthetic import generate, quiz_tags  # noqa: E402
+from evaluation.artifacts import artifact_directory, atomic_json, publication_lock
+from freehour.catalogue import load_activities, load_vocabulary, summary, validate
+from freehour.recommender import FreeHourRecommender, UserProfile
+from freehour.recommender import metrics as m
+from freehour.recommender.collaborative import MIN_NEIGHBOUR_SIMILARITY, MatrixFactorisation
+from freehour.synthetic import generate, quiz_tags
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = Path(__file__).parent / "results"
@@ -27,11 +30,12 @@ K, TEST_SHARE, DEPLOYED_CAP = 10, 0.25, 0.3
 SEEDS = (2026, 2027, 2028)
 CAPS = (0.0, 0.1, 0.2, 0.3, 0.5, 0.7)
 HISTORY_COUNTS = (0, 1, 3, 5, 10, 20)
-HYBRID, FIXED = "Hybrid (FreeHour)", "Hybrid (fixed alpha 0.3)"
+HYBRID, LEGACY = "Hybrid (FreeHour)", "Hybrid (global baseline)"
+COMPARISON_METRICS = ("precision@10", "ndcg@10", "coverage", "diversity")
 PALETTE = {"Random": "#8c8c8c", "Popularity": "#555555", "Content-based": "#0072b2",
            "Item-based CF": "#009e73", "Matrix factorisation": "#e69f00",
-           HYBRID: "#cc79a7", "Hybrid + diversity": "#d55e00", FIXED: "#332288"}
-METHODS = tuple(n for n in PALETTE if n != FIXED)
+           LEGACY: "#332288", HYBRID: "#cc79a7", "Hybrid + diversity": "#d55e00"}
+METHODS = tuple(PALETTE)
 MEASURES = ("precision@10", "recall@10", "ndcg@10", "hit_rate@10", "diversity", "novelty")
 
 
@@ -41,12 +45,18 @@ def write_json(path, value):
 
 
 def environment():
+    versions = {p: importlib.metadata.version(p) for p in ("numpy", "scikit-learn", "flask")}
+    for optional in ("matplotlib", "pytest"):
+        try:
+            versions[optional] = importlib.metadata.version(optional)
+        except importlib.metadata.PackageNotFoundError:
+            versions[optional] = None
     return {"python": platform.python_version(), "platform": platform.platform(), "processor": platform.processor(),
-            "packages": {p: importlib.metadata.version(p) for p in ("numpy", "scikit-learn", "matplotlib", "flask", "pytest")}}
+            "packages": versions}
 
 
 def source_hashes():
-    paths = [ROOT / "freehour/synthetic.py", ROOT / "freehour/catalogue.py", Path(__file__), Path(__file__).with_name("PROTOCOL.md")]
+    paths = [Path(__file__).with_name("artifacts.py"), ROOT / "freehour/synthetic.py", ROOT / "freehour/catalogue.py", Path(__file__), Path(__file__).with_name("PROTOCOL.md")]
     paths += sorted((ROOT / "freehour/recommender").glob("*.py"))
     paths += sorted((ROOT / "freehour/data").glob("*"))
     return {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths if p.is_file()}
@@ -80,7 +90,8 @@ def prepare_dataset(activities, vocab, seed, n_users, cold_limit):
     eligible = [u for u in query if len(support[u]) >= max(HISTORY_COUNTS)]
     cohort = sorted(random.Random(seed + 30000).sample(eligible, min(cold_limit, len(eligible))))
     relevant = {u: {i for i, r in rows if r >= 4} for u, rows in query.items()}
-    assert {(u, i) for u, i, _ in train}.isdisjoint((u, i) for u, rows in query.items() for i, _ in rows)
+    if {(u, i) for u, i, _ in train}.intersection((u, i) for u, rows in query.items() for i, _ in rows):
+        raise ValueError("Training and held-out data overlap")
     return {"seed": seed, "users": users, "ratings": ratings, "train": train, "query": query,
             "support": support, "quiz": quiz, "relevant": relevant, "cohort": cohort}
 
@@ -91,22 +102,6 @@ def dataset_manifest(data):
             "ratings": data["ratings"], "train": data["train"], "query": data["query"], "quiz": data["quiz"],
             "cold_user_ids": data["cohort"],
             "cold_support_order": {u: list(data["support"][u].items()) for u in data["cohort"]}}
-
-
-class EvaluationRecommender(FreeHourRecommender):
-    """Audit weights using the production model's content and CF components."""
-    cap = DEPLOYED_CAP
-    fixed_alpha = None
-
-    def score_all(self, user, mode="hybrid"):
-        scores, info = super().score_all(user, mode)
-        if mode != "hybrid" or not user.personalised:
-            return scores, info
-        n = len(user.combined_ratings())
-        alpha = self.fixed_alpha if self.fixed_alpha is not None else min(self.cap, n / (n + hybrid.CF_HALF_POINT))
-        cb, cf = info["cb"], info["cf"]
-        blended = np.where(np.isnan(cf), cb, alpha * cf + (1 - alpha) * cb)
-        return (1 - hybrid.POP_WEIGHT) * blended + hybrid.POP_WEIGHT * self.popularity, {**info, "alpha": alpha}
 
 
 def bootstrap_interval(values, repetitions, seed, confidence=0.95):
@@ -153,10 +148,41 @@ def summarise_lists(lists, relevant, rec, repetitions, seed):
     return out, records
 
 
-def paired_comparison(left, right, repetitions, seed, confidence=0.95):
-    users = [u for u in sorted(left) if left[u]["included"] and right[u]["included"]]
+def paired_comparison(left, right, repetitions, seed, confidence=0.95, measures=("precision@10", "ndcg@10")):
+    users = sorted(u for u in left if left[u]["included"])
+    if set(users) != {u for u in right if right[u]["included"]}:
+        raise ValueError("Paired estimates require identical evaluated users")
     return {key: bootstrap_interval([left[u]["metrics"][key] - right[u]["metrics"][key] for u in users], repetitions, seed, confidence)
-            for key in ("precision@10", "ndcg@10")}
+            for key in measures}
+
+
+def paired_coverage(left, right, item_ids, repetitions, seed):
+    """Resample the same users in both arms and recompute each catalogue union."""
+    users = sorted(u for u in left if left[u]["included"])
+    if not users or set(users) != {u for u in right if right[u]["included"]}:
+        raise ValueError("Paired coverage requires identical non-empty user populations")
+    ids = {item: index for index, item in enumerate(item_ids)}
+
+    def user_masks(rows):
+        masks = np.zeros((len(users), len(ids)), dtype=np.uint8)
+        for index, uid in enumerate(users):
+            masks[index, [ids[item] for item in rows[uid]["recommended"]]] = 1
+        return np.packbits(masks, axis=1)
+
+    def union_count(masks):
+        return np.unpackbits(np.bitwise_or.reduce(masks, axis=-2), axis=-1).sum(axis=-1, dtype=int)
+
+    first, second = user_masks(left), user_masks(right)
+    estimate = (union_count(first) - union_count(second)) / len(ids)
+    rng = np.random.default_rng(seed)
+    differences = np.empty(repetitions)
+    for start in range(0, repetitions, 200):
+        batch = min(200, repetitions - start)
+        sample = rng.integers(0, len(users), size=(batch, len(users)))
+        differences[start:start + batch] = (union_count(first[sample]) - union_count(second[sample])) / len(ids)
+    low, high = np.quantile(differences, [0.025, 0.975])
+    return {"mean": float(estimate), "low": float(low), "high": float(high), "confidence": 0.95,
+            "n_users": len(users), "resamples": repetitions, "seed": seed}
 
 
 def save_records(stream, records, **context):
@@ -167,52 +193,50 @@ def save_records(stream, records, **context):
 def cold_training(data):
     heldout = set(data["cohort"])
     background = [(u, i, r) for u, i, r in data["ratings"] if u not in heldout]
-    assert not heldout.intersection(u for u, _, _ in background)
     return background
 
 
 def cold_rank(rec, data, user, n, mode="hybrid"):
     visible = dict(list(data["support"][user].items())[:n])
-    assert len(visible) == n
-    assert set(visible).isdisjoint(i for i, _ in data["query"][user])
+    if len(visible) != n or set(visible).intersection(i for i, _ in data["query"][user]):
+        raise ValueError(f"Invalid cold-start support for user {user} at n={n}")
     ranked = rec.rank_all(UserProfile(tag_weights=data["quiz"][user], ratings=visible), exclude=visible, mode=mode, k=K)
-    assert set(ranked).isdisjoint(visible)
+    if set(ranked).intersection(visible):
+        raise ValueError(f"Visible support reappeared in ranking for user {user} at n={n}")
     return ranked
 
 
 def run_cold(data, activities, repetitions, stream):
     background = cold_training(data)
-    rec = EvaluationRecommender(activities, background)
-    fixed = copy.copy(rec)
-    fixed.fixed_alpha = DEPLOYED_CAP
-    methods = {"Popularity": (rec, "popular"), "Content-based": (rec, "content"), "Item-based CF": (rec, "cf"),
-               HYBRID: (rec, "hybrid"), FIXED: (fixed, "hybrid")}
+    rec = FreeHourRecommender(activities, background)
+    methods = {"Popularity": "popular", "Content-based": "content", "Item-based CF": "cf",
+               LEGACY: "legacy_hybrid", HYBRID: "hybrid"}
     cold = {"ratings": list(HISTORY_COUNTS), **{name: [] for name in methods}}
     cold.update({"cohort_users": len(data["cohort"]), "evaluated_users": sum(bool(data["relevant"][u]) for u in data["cohort"]),
                  "background_users": len({u for u, _, _ in background}), "background_ratings": len(background),
-                 "alpha": [min(DEPLOYED_CAP, n / (n + hybrid.CF_HALF_POINT)) for n in HISTORY_COUNTS],
-                 "confidence_intervals": {name: [] for name in methods}, "adaptive_minus_fixed": []})
+                 "confidence_intervals": {name: [] for name in methods}, "confidence_minus_global": []})
     for n in HISTORY_COUNTS:
         per_method = {}
-        for name, (model, mode) in methods.items():
-            lists = {u: cold_rank(model, data, u, n, mode) for u in data["cohort"]}
-            aggregate, raw = summarise_lists(lists, data["relevant"], model, repetitions, data["seed"] + 40000)
+        for name, mode in methods.items():
+            lists = {u: cold_rank(rec, data, u, n, mode) for u in data["cohort"]}
+            aggregate, raw = summarise_lists(lists, data["relevant"], rec, repetitions, data["seed"] + 40000)
             cold[name].append(aggregate["precision@10"])
             cold["confidence_intervals"][name].append(aggregate["confidence_intervals"]["precision@10"])
             save_records(stream, raw, phase="cold_start", seed=data["seed"], method=name, visible_ratings=n)
             per_method[name] = raw
-        if n >= 5:
-            assert all(per_method[HYBRID][u]["recommended"] == per_method[FIXED][u]["recommended"] for u in data["cohort"])
-        cold["adaptive_minus_fixed"].append({"visible_ratings": n, **paired_comparison(per_method[HYBRID], per_method[FIXED],
+        if n == 0 and any(per_method[HYBRID][u]["recommended"] != per_method[LEGACY][u]["recommended"]
+                          for u in data["cohort"]):
+            raise ValueError("Hybrids differ without rating evidence")
+        cold["confidence_minus_global"].append({"visible_ratings": n, **paired_comparison(per_method[HYBRID], per_method[LEGACY],
             repetitions, data["seed"] + 50000, confidence=1 - 0.05 / len(HISTORY_COUNTS))})
     return cold
 
 
 def run_validation(data, activities, repetitions, stream):
-    rec = EvaluationRecommender(activities, data["train"])
+    rec = FreeHourRecommender(activities, data["train"])
     candidates = []
     for cap in CAPS:
-        rec.cap = cap
+        rec.cf_max_weight = cap
         lists = {u: rec.rank_all(UserProfile(tag_weights=data["quiz"][u], ratings=data["support"][u]),
                                 exclude=data["support"][u], k=K) for u in data["query"]}
         scores, raw = summarise_lists(lists, data["relevant"], rec, repetitions, data["seed"] + 40000)
@@ -223,8 +247,32 @@ def run_validation(data, activities, repetitions, stream):
             "ordered_caps": [row["cap"] for row in ordering], "best_validation_cap": ordering[0]["cap"], "candidates": candidates}
 
 
+def weight_diagnostics(rec, data):
+    """Measure weights over the same unseen candidate items and eligible users as the ranking table."""
+    count = positive = 0
+    total_weight = legacy_total = 0.0
+    for uid, relevant in data["relevant"].items():
+        if not relevant:
+            continue
+        seen = data["support"][uid]
+        profile = UserProfile(tag_weights=data["quiz"][uid], ratings=seen)
+        _, info = rec.score_all(profile)
+        _, legacy = rec.score_all(profile, "legacy_hybrid")
+        available = [k for k, aid in enumerate(rec.features.ids) if aid not in seen]
+        weights = info["cf_weight"][available]
+        count += len(available)
+        positive += int(np.count_nonzero(weights))
+        total_weight += float(weights.sum())
+        # Legacy assigns its global weight only where the CF prediction exists.
+        legacy_total += legacy["alpha"] * int(np.isfinite(legacy["cf"][available]).sum())
+    return {"user_item_pairs": count, "positive_weight_pairs": positive,
+            "positive_weight_fraction": positive / count, "mean_effective_weight": total_weight / count,
+            "mean_positive_weight": total_weight / positive if positive else 0.0,
+            "legacy_mean_effective_weight": legacy_total / count}
+
+
 def run_main(data, activities, vocab, repetitions, stream):
-    rec = EvaluationRecommender(activities, data["train"])
+    rec = FreeHourRecommender(activities, data["train"])
     mf = MatrixFactorisation(factors=16, epochs=40, seed=42).fit(data["train"], rec.features.ids)
     lists = {name: {} for name in METHODS}
     predictions = {name: [] for name in ("Global mean", "Item mean", "Item-based CF", "Matrix factorisation")}
@@ -238,7 +286,7 @@ def run_main(data, activities, vocab, repetitions, stream):
         profile = UserProfile(tag_weights=data["quiz"][u], ratings=seen)
         available = [i for i in rec.features.ids if i not in seen]
         lists["Random"][u] = random.Random(data["seed"] + 20000 + u).sample(available, K)
-        for name, mode in (("Popularity", "popular"), ("Content-based", "content"), ("Item-based CF", "cf"), (HYBRID, "hybrid")):
+        for name, mode in (("Popularity", "popular"), ("Content-based", "content"), ("Item-based CF", "cf"), (LEGACY, "legacy_hybrid"), (HYBRID, "hybrid")):
             lists[name][u] = rec.rank_all(profile, exclude=seen, mode=mode, k=K)
         lists["Hybrid + diversity"][u] = rec.rank_all(profile, exclude=seen, k=K, diversity=0.2)
         mf_pred, cf_pred = mf.predict(seen), rec.cf.predict(seen)
@@ -267,6 +315,11 @@ def run_main(data, activities, vocab, repetitions, stream):
         scores, raw = summarise_lists(ranked, data["relevant"], rec, repetitions, data["seed"] + 40000)
         tradeoff.append({"diversity_weight": weight, **scores})
         save_records(stream, raw, phase="diversity", seed=data["seed"], diversity_weight=weight)
+    pair_seed = data["seed"] + 40000
+    comparison = paired_comparison(per_method[HYBRID], per_method[LEGACY], repetitions, pair_seed,
+                                   measures=("precision@10", "ndcg@10", "diversity"))
+    comparison["coverage"] = paired_coverage(per_method[HYBRID], per_method[LEGACY],
+                                             rec.features.ids, repetitions, pair_seed)
     test_count = sum(len(rows) for rows in data["query"].values())
     stats = summary(activities, vocab)
     return {"seed": data["seed"], "data": {"activities": stats["activities"], "users": len(data["users"]),
@@ -276,11 +329,24 @@ def run_main(data, activities, vocab, repetitions, stream):
             "density": len(data["ratings"]) / (len(data["users"]) * len(activities)),
             "mean_rating": float(np.mean([r for _, _, r in data["ratings"]]))},
             "algorithms": algorithms, "rmse": {name: round(m.rmse(pairs), 8) for name, pairs in predictions.items()},
-            "uncertainty": {"hybrid_minus_content": paired_comparison(per_method[HYBRID], per_method["Content-based"], repetitions, data["seed"] + 40000)},
+            "weight_diagnostics": weight_diagnostics(rec, data),
+            "uncertainty": {"confidence_minus_global": comparison, "hybrid_minus_content": paired_comparison(per_method[HYBRID], per_method["Content-based"], repetitions, data["seed"] + 40000)},
             "cold_start": run_cold(data, activities, repetitions, stream), "diversity_tradeoff": tradeoff}
 
 
+def chart_unavailable_reason():
+    if sys.version_info < (3, 11):
+        return "Rendering the evaluation charts requires Python 3.11 or newer."
+    if importlib.util.find_spec("matplotlib") is None:
+        return "Install the project requirements on Python 3.11+ to render charts with Matplotlib."
+    return None
+
+
 def chart_outputs(result, chart_data, output):
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
     names = [a["name"] for a in result["algorithms"]]
     fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharey=True)
@@ -304,17 +370,17 @@ def chart_outputs(result, chart_data, output):
     plt.close(fig)
     cold = result["cold_start"]
     fig, ax = plt.subplots(figsize=(9.5, 5.8))
-    for name, marker in zip(("Popularity", "Content-based", "Item-based CF", HYBRID, FIXED), ("s", "^", "v", "o", "x")):
+    for name, marker in zip(("Popularity", "Content-based", "Item-based CF", HYBRID, LEGACY), ("s", "^", "v", "o", "x")):
         values, intervals = cold[name], cold["confidence_intervals"][name]
         errors = [[max(0, v - ci["low"]) for v, ci in zip(values, intervals)], [max(0, ci["high"] - v) for v, ci in zip(values, intervals)]]
-        ax.errorbar(cold["ratings"], values, yerr=errors, marker=marker, color=PALETTE[name], ls="--" if name == FIXED else "-",
+        ax.errorbar(cold["ratings"], values, yerr=errors, marker=marker, color=PALETTE[name], ls="--" if name == LEGACY else "-",
                     label=name, capsize=2, alpha=0.85)
     ax.set(xlabel="Visible support ratings (+ five onboarding tags)", ylabel="Precision@10", ylim=(0, None))
     fig.suptitle(f"Isolated new users | {cold['evaluated_users']} evaluated users | seed {result['seed']}")
     handles, labels = ax.get_legend_handles_labels()
     fig.legend(handles, labels, frameon=False, fontsize=9, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 0.93))
     ax.grid(alpha=0.15)
-    fig.text(0.5, 0.015, "Error bars: pointwise 95% user-bootstrap intervals. Adaptive alpha reaches 0.3 at four ratings.", ha="center", fontsize=8.5)
+    fig.text(0.5, 0.015, "Error bars: pointwise 95% user-bootstrap intervals. Both hybrid methods use the same visible support.", ha="center", fontsize=8.5)
     fig.tight_layout(rect=(0, 0.045, 1, 0.83))
     fig.savefig(output / "cold_start.png", dpi=300)
     plt.close(fig)
@@ -344,23 +410,121 @@ def chart_outputs(result, chart_data, output):
     plt.close(fig)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pilot", action="store_true")
-    parser.add_argument("--charts-only", action="store_true")
-    args = parser.parse_args()
-    output = RESULTS / "pilot" if args.pilot else RESULTS
-    output.mkdir(parents=True, exist_ok=True)
-    if args.charts_only:
-        chart_outputs(json.loads((output / "metrics.json").read_text(encoding="utf-8")), json.loads((output / "chart_data.json").read_text(encoding="utf-8")), output)
-        return
+
+def publish_charts(result, chart_data, output):
+    # The caller supplies an unpublished directory. A render failure leaves the live run intact.
+    chart_outputs(result, chart_data, output)
+    result["charts"] = sorted(p.name for p in output.glob("*.png"))
+    result["chart_environment"] = {"python": platform.python_version(),
+                                   "matplotlib": importlib.metadata.version("matplotlib")}
+    for name in result["charts"]:
+        result["artifacts"][name] = hashlib.sha256((output / name).read_bytes()).hexdigest()
+
+
+def read_report(root):
+    with (root / "metrics.json").open(encoding="utf-8") as stream:
+        report = json.load(stream)
+    return report, artifact_directory(root, report)
+
+
+def verify_results(root):
+    """Check the same published snapshot throughout, even if another run completes."""
+    report, output = read_report(root)
+    return verify_snapshot(report, output)
+
+
+def verify_snapshot(report, output):
+    """Audit saved lists against frozen splits and reproduce the reported main means."""
+    protocol = json.loads((output / "protocol.json").read_text(encoding="utf-8"))
+    if protocol != report["protocol"] or protocol["source_sha256"] != source_hashes():
+        raise ValueError("Evaluation sources or protocol differ from this run")
+    for name, digest in report["artifacts"].items():
+        if not isinstance(name, str) or name != Path(name).name or name in (".", ".."):
+            raise ValueError("Invalid evaluation artifact filename")
+        if hashlib.sha256((output / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Artifact hash mismatch: {name}")
+
+    if not report["replicates"] or any(report[key] != value for key, value in report["replicates"][0].items()):
+        raise ValueError("Published primary-seed metrics disagree with their replicate")
+    for run in report["replicates"]:
+        with (output / f"metrics_{run['seed']}.json").open(encoding="utf-8") as stream:
+            if json.load(stream) != run:
+                raise ValueError(f"Saved replicate disagrees with seed {run['seed']}")
+    manifests = {}
+    for seed in [protocol["validation_seed"], protocol["primary_seed"], *protocol["replication_seeds"]]:
+        manifest = json.loads((output / f"manifest_{seed}.json").read_text(encoding="utf-8"))
+        seen = {}
+        for uid, aid, _ in manifest["train"]:
+            seen.setdefault(str(uid), set()).add(aid)
+        manifests[seed] = (manifest, seen)
+
+    main, covered = {}, {}
+    measures = {"precision@10": m.precision_at_k, "recall@10": m.recall_at_k,
+                "ndcg@10": m.ndcg_at_k, "hit_rate@10": m.hit_rate_at_k}
+    ranking_count = 0
+    with (output / "per_user.jsonl").open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            row = json.loads(line)
+            if row["phase"] == "rating_prediction":
+                continue
+            manifest, seen = manifests[row["seed"]]
+            uid, ranked = str(row["user_id"]), row["recommended"]
+            relevant = {aid for aid, rating in manifest["query"][uid] if rating >= 4}
+            excluded = seen[uid]
+            if row["phase"] == "cold_start":
+                support = manifest["cold_support_order"][uid][:row["visible_ratings"]]
+                excluded = {aid for aid, _ in support}
+            if (len(ranked) != K or len(set(ranked)) != K or excluded.intersection(ranked)
+                    or set(row["relevant_items"]) != relevant or row["included"] != bool(relevant)):
+                raise ValueError(f"Ranking disagrees with its split at raw line {line_number}")
+            for metric, calculate in measures.items():
+                if not np.isclose(calculate(ranked, relevant, K), row["metrics"][metric], rtol=0, atol=1e-12):
+                    raise ValueError(f"{metric} disagrees with ranked items at raw line {line_number}")
+            if row["phase"] == "main" and relevant:
+                bucket = main.setdefault((row["seed"], row["method"]), {})
+                if uid in bucket:
+                    raise ValueError(f"Duplicate main user at raw line {line_number}")
+                bucket[uid] = row["metrics"]
+                covered.setdefault((row["seed"], row["method"]), set()).update(ranked)
+            ranking_count += 1
+    mean_count = coverage_count = pair_count = 0
+    for run in report["replicates"]:
+        for algorithm in run["algorithms"]:
+            users = main[run["seed"], algorithm["name"]]
+            if len(users) != algorithm["evaluated_users"]:
+                raise ValueError("Main comparison population count differs from raw records")
+            for metric in MEASURES:
+                mean = np.mean([record[metric] for record in users.values()])
+                if not np.isclose(mean, algorithm[metric], rtol=0, atol=5.1e-9):
+                    raise ValueError(f"Main aggregate mismatch in {algorithm['name']} {metric}")
+                mean_count += 1
+            coverage = len(covered[run["seed"], algorithm["name"]]) / run["data"]["activities"]
+            if not np.isclose(coverage, algorithm["coverage"], rtol=0, atol=5.1e-9):
+                raise ValueError(f"Catalogue coverage mismatch in {algorithm['name']}")
+            coverage_count += 1
+        by_name = {a["name"]: a for a in run["algorithms"]}
+        for key in COMPARISON_METRICS:
+            difference = by_name[HYBRID][key] - by_name[LEGACY][key]
+            if not np.isclose(difference, run["uncertainty"]["confidence_minus_global"][key]["mean"], rtol=0, atol=1.1e-8):
+                raise ValueError(f"Paired estimate disagrees with method scores for {key}")
+            pair_count += 1
+    return {"catalogue_coverage_checks": coverage_count, "paired_estimate_checks": pair_count,
+            "ranking_lists_checked": ranking_count, "main_mean_checks": mean_count,
+            "source_hashes_match": True, "artifact_hashes_match": True, "passed": True}
+
+
+def compute_run(output, pilot, chart_issue):
     started = time.perf_counter()
-    n_users, cold_limit, repetitions = (60, 12, 200) if args.pilot else (300, 150, 10000)
-    seeds = (2026,) if args.pilot else SEEDS
+    n_users, cold_limit, repetitions = (60, 12, 200) if pilot else (300, 150, 10000)
+    seeds = (2026,) if pilot else SEEDS
     activities, vocab = load_activities(), load_vocabulary()
-    protocol = {"version": 2, "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mode": "pilot" if args.pilot else "full",
+    issues = validate(activities, vocab)
+    if issues:
+        raise ValueError("Invalid activity catalogue: " + "; ".join(issues))
+    protocol = {"version": 4, "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mode": "pilot" if pilot else "full",
                 "primary_seed": 2026, "primary_status": "previously inspected benchmark", "replication_seeds": list(seeds[1:]),
-                "validation_seed": 99, "validation_caps": list(CAPS), "deployed_cap": DEPLOYED_CAP, "users_per_seed": n_users,
+                "validation_seed": 99, "primary_comparison": "confidence-weighted minus global hybrid before context and MMR",
+                "neighbour_similarity_floor": MIN_NEIGHBOUR_SIMILARITY, "validation_caps": list(CAPS), "deployed_cap": DEPLOYED_CAP, "users_per_seed": n_users,
                 "cold_user_limit": cold_limit, "k": K, "history_counts": list(HISTORY_COUNTS), "bootstrap_resamples": repetitions,
                 "metric_population": "query users with at least one rating >= 4; identical population for coverage",
                 "source": "freehour/synthetic.py: nine personas, tag affinity, energy, cost, quality, exposure and noise",
@@ -387,14 +551,74 @@ def main():
     result["seed_summary"] = [{"name": name, **{key: {"mean": float(np.mean([next(r for r in run["algorithms"] if r["name"] == name)[key] for run in replications])),
         "min": min(next(r for r in run["algorithms"] if r["name"] == name)[key] for run in replications),
         "max": max(next(r for r in run["algorithms"] if r["name"] == name)[key] for run in replications)}
-        for key in ("precision@10", "ndcg@10")}} for name in METHODS]
-    result["artifacts"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in [output / "per_user.jsonl", output / "validation.json",
-                            *(output / f"manifest_{seed}.json" for seed in (99, *seeds))]}
-    chart_data = {"stats": summary(activities, vocab), "vocab": vocab, "rating_counts": np.bincount([r for _, _, r in datasets[2026]["ratings"]], minlength=6)[1:].tolist()}
-    write_json(output / "metrics.json", result)
+        for key in COMPARISON_METRICS}} for name in METHODS]
+    result["confidence_minus_global_mean"] = {
+        key: float(np.mean([run["uncertainty"]["confidence_minus_global"][key]["mean"] for run in replications]))
+        for key in COMPARISON_METRICS
+    }
+    chart_data = {"stats": summary(activities, vocab), "vocab": vocab,
+                  "rating_counts": np.bincount([r for _, _, r in datasets[2026]["ratings"]], minlength=6)[1:].tolist()}
     write_json(output / "chart_data.json", chart_data)
-    chart_outputs(result, chart_data, output)
-    print(f"Saved {len(replications)} benchmark seeds in {result['runtime_seconds']} s: {output}", flush=True)
+    result["artifacts"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir())}
+    result["charts"] = []
+    if chart_issue:
+        print(f"Saving numerical results without charts. {chart_issue}", flush=True)
+    else:
+        publish_charts(result, chart_data, output)
+    return result
+
+
+def publish_run(root, pilot=False, charts_only=False):
+    chart_issue = chart_unavailable_reason()
+    if charts_only and chart_issue:
+        raise ValueError(chart_issue)
+    with publication_lock(root / ".evaluation.lock"), tempfile.TemporaryDirectory(dir=root) as scratch:
+        stage = Path(scratch) / "artifacts"
+        stage.mkdir()
+        if charts_only:
+            result, previous = read_report(root)
+            verify_snapshot(result, previous)
+            # Preserve recorded numeric evidence. PNGs and audit metadata are rebuilt together.
+            for name in list(result["artifacts"]):
+                if name in result["charts"]:
+                    del result["artifacts"][name]
+                else:
+                    shutil.copyfile(previous / name, stage / name)
+            with (stage / "chart_data.json").open(encoding="utf-8") as stream:
+                publish_charts(result, json.load(stream), stage)
+        else:
+            result = compute_run(stage, pilot, chart_issue)
+        checks = verify_snapshot(result, stage)
+        write_json(stage / "checks.json", checks)
+        run_name = "run-" + uuid4().hex
+        result["artifact_directory"] = run_name
+        write_json(stage / "metrics.json", result)
+        complete = root / run_name
+        stage.rename(complete)
+        try:
+            # This is the commit point. Readers that opened the previous manifest keep its directory.
+            atomic_json(root / "metrics.json", result)
+        except OSError:
+            shutil.rmtree(complete)
+            raise
+    print(f"Published {len(result['replicates'])} seed(s); checked {checks['ranking_lists_checked']} lists.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pilot", action="store_true")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--charts-only", action="store_true")
+    actions.add_argument("--verify", action="store_true", help="audit saved item lists, results and hashes")
+    args = parser.parse_args()
+    root = RESULTS / "pilot" if args.pilot else RESULTS
+    try:
+        if args.verify:
+            print(json.dumps(verify_results(root), indent=2))
+        else:
+            publish_run(root, args.pilot, args.charts_only)
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.exit(1, f"Evaluation failed: {exc}\n")
 
 
 if __name__ == "__main__":

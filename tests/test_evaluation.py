@@ -4,10 +4,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from evaluation.evaluate import (EvaluationRecommender, bootstrap_interval, cold_rank,
-                                 cold_training, dataset_manifest, paired_comparison,
+from evaluation.evaluate import (bootstrap_interval, cold_rank,
+                                 cold_training, dataset_manifest, paired_comparison, paired_coverage,
                                  prepare_dataset, summarise_lists)
-from freehour.recommender import FreeHourRecommender, UserProfile
 
 
 @pytest.fixture(scope="module")
@@ -62,21 +61,21 @@ def test_frozen_manifests_are_reproducible(catalogue, evaluation_data):
     assert dataset_manifest(again) == dataset_manifest(evaluation_data)
 
 
-def test_weight_audit_matches_production_and_cap(evaluation_data, catalogue):
-    activities, _ = catalogue
-    production = FreeHourRecommender(activities, evaluation_data["train"])
-    audit = EvaluationRecommender(activities, evaluation_data["train"])
-    u = evaluation_data["cohort"][0]
-    for n in (0, 1, 3, 5, 20):
-        profile = UserProfile(tag_weights=evaluation_data["quiz"][u], ratings=dict(list(evaluation_data["support"][u].items())[:n]))
-        expected, _ = production.score_all(profile)
-        actual, _ = audit.score_all(profile)
-        np.testing.assert_allclose(actual, expected)
-        audit.fixed_alpha = 0.3
-        fixed, _ = audit.score_all(profile)
-        if n >= 5:
-            np.testing.assert_array_equal(fixed, actual)
-        audit.fixed_alpha = None
+def test_coverage_bootstrap_uses_paired_catalogue_unions():
+    # Both users in the global arm recommend the same item. The new arm covers two.
+    left = {1: {"included": True, "recommended": [10]}, 2: {"included": True, "recommended": [11]}}
+    right = {1: {"included": True, "recommended": [10]}, 2: {"included": True, "recommended": [10]}}
+    result = paired_coverage(left, right, [10, 11, 12, 13], 1000, 7)
+    assert result["mean"] == 0.25 and result["low"] == 0.0 and result["high"] == 0.25
+    identical = paired_coverage(left, left, [10, 11, 12, 13], 1000, 7)
+    assert identical["low"] == identical["high"] == 0
+
+
+def test_paired_metrics_require_the_same_population():
+    before = {0: {"included": True, "metrics": {"precision@10": 0.2, "ndcg@10": 0.2}}}
+    after = {0: {"included": False}}
+    with pytest.raises(ValueError, match="identical"):
+        paired_comparison(before, after, 10, 7)
 
 
 def test_http_authentication_failures_are_counted(monkeypatch):
@@ -88,3 +87,60 @@ def test_http_authentication_failures_are_counted(monkeypatch):
     result = benchmark.load_test("http://127.0.0.1:1", users=3, seconds=0.01)
     assert result["requests"] == 0 and result["errors"] == 3
     assert result["error_counts"] == {"authentication: OSError": 3}
+
+
+@pytest.mark.parametrize("failure", [OSError("disk full"), KeyboardInterrupt()])
+def test_failed_evaluation_preserves_the_last_published_run(tmp_path, monkeypatch, failure):
+    from evaluation import evaluate
+    from evaluation.artifacts import atomic_json
+    manifest = tmp_path / "metrics.json"
+    atomic_json(manifest, {"charts": []})
+    old = manifest.read_bytes()
+    raw = tmp_path / "per_user.jsonl"
+    raw.write_bytes(b"previous measurements")
+
+    def interrupted(stage, pilot, chart_issue):
+        (stage / raw.name).write_text("partial measurements", encoding="utf-8")
+        raise failure
+
+    monkeypatch.setattr(evaluate, "compute_run", interrupted)
+    with pytest.raises(type(failure)):
+        evaluate.publish_run(tmp_path)
+    assert manifest.read_bytes() == old and raw.read_bytes() == b"previous measurements"
+    assert {p.name for p in tmp_path.iterdir()} == {"metrics.json", "per_user.jsonl", ".evaluation.lock"}
+
+
+def test_competing_writer_leaves_the_active_publication_untouched(tmp_path):
+    from evaluation.artifacts import atomic_json, publication_lock
+    lock = tmp_path / ".test.lock"
+    manifest = tmp_path / "metrics.json"
+    with publication_lock(lock):
+        atomic_json(manifest, {"complete": True})
+        with pytest.raises(RuntimeError, match="Another writer"):
+            with publication_lock(lock):
+                pytest.fail("second writer acquired the same lock")
+    with publication_lock(lock):
+        with pytest.raises(ValueError):
+            atomic_json(manifest, {"invalid": float("nan")})
+    assert manifest.read_text(encoding="utf-8").strip() == '{\n  "complete": true\n}'
+
+
+def test_chart_render_failure_preserves_the_published_metrics(tmp_path, monkeypatch):
+    from evaluation import evaluate
+    from evaluation.artifacts import atomic_json
+    report = {"charts": [], "artifacts": {"chart_data.json": "test-hash"}}
+    manifest = tmp_path / "metrics.json"
+    atomic_json(manifest, report)
+    atomic_json(tmp_path / "chart_data.json", {})
+    monkeypatch.setattr(evaluate, "chart_unavailable_reason", lambda: None)
+    monkeypatch.setattr(evaluate, "verify_snapshot", lambda *_: {})
+
+    def interrupted(result, chart_data, stage):
+        (stage / "algorithms.png").write_bytes(b"partial")
+        raise OSError("chart destination unavailable")
+
+    monkeypatch.setattr(evaluate, "chart_outputs", interrupted)
+    original = manifest.read_bytes()
+    with pytest.raises(OSError, match="chart destination"):
+        evaluate.publish_run(tmp_path, charts_only=True)
+    assert manifest.read_bytes() == original and not (tmp_path / "algorithms.png").exists()

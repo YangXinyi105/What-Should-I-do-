@@ -1,11 +1,4 @@
-"""Passwords and sessions, using only the Python standard library.
-
-- Passwords are stored as PBKDF2-HMAC-SHA256 hashes with a random salt per user
-  (OWASP-recommended key stretching), never in plain text.
-- Session tokens are random 256-bit values; only their SHA-256 hash is stored,
-  so a leaked database cannot be used to hijack sessions.
-- Repeated failed logins for a username are throttled to slow down guessing.
-"""
+"""Password verification, expiring sessions and per-account login throttling."""
 import hashlib
 import hmac
 import secrets
@@ -16,8 +9,6 @@ ITERATIONS = 200_000
 SESSION_DAYS = 7
 MAX_FAILURES = 5
 LOCKOUT_SECONDS = 300
-
-_failures = {}   # username -> (count, first_failure_time); in memory is enough for an MVP
 
 
 def hash_password(password, salt_hex=None):
@@ -39,7 +30,10 @@ def _token_hash(token):
 
 def create_session(conn, user_id):
     token = secrets.token_urlsafe(32)
-    expires = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(days=SESSION_DAYS)
+    # The indexed sweep also clears sessions whose browsers never return.
+    conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now.isoformat(timespec="seconds"),))
     conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
                  (_token_hash(token), user_id, expires.isoformat(timespec="seconds")))
     return token
@@ -48,14 +42,9 @@ def create_session(conn, user_id):
 def user_id_for(conn, token):
     if not token:
         return None
-    row = conn.execute("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?",
-                       (_token_hash(token),)).fetchone()
-    if row is None:
-        return None
-    if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
-        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
-        return None
-    return row["user_id"]
+    row = conn.execute("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+                       (_token_hash(token), datetime.now(timezone.utc).isoformat(timespec="seconds"))).fetchone()
+    return row["user_id"] if row else None
 
 
 def end_session(conn, token):
@@ -63,19 +52,21 @@ def end_session(conn, token):
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
 
 
-def is_locked(username):
-    count, first = _failures.get(username.lower(), (0, 0.0))
-    if count >= MAX_FAILURES and time.time() - first < LOCKOUT_SECONDS:
-        return True
-    if time.time() - first >= LOCKOUT_SECONDS:
-        _failures.pop(username.lower(), None)
-    return False
+def is_locked(conn, user_id):
+    return conn.execute(
+        "SELECT 1 FROM login_failures WHERE user_id = ? AND attempts >= ? AND first_failure > ?",
+        (user_id, MAX_FAILURES, time.time() - LOCKOUT_SECONDS)).fetchone() is not None
 
 
-def record_failure(username):
-    count, first = _failures.get(username.lower(), (0, time.time()))
-    _failures[username.lower()] = (count + 1, first)
+def record_failure(conn, user_id):
+    stamp = time.time()
+    conn.execute(
+        """INSERT INTO login_failures (user_id, attempts, first_failure) VALUES (?, 1, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+               attempts = CASE WHEN first_failure <= ? THEN 1 ELSE attempts + 1 END,
+               first_failure = CASE WHEN first_failure <= ? THEN excluded.first_failure ELSE first_failure END""",
+        (user_id, stamp, stamp - LOCKOUT_SECONDS, stamp - LOCKOUT_SECONDS))
 
 
-def clear_failures(username):
-    _failures.pop(username.lower(), None)
+def clear_failures(conn, user_id):
+    conn.execute("DELETE FROM login_failures WHERE user_id = ?", (user_id,))

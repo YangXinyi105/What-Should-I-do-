@@ -44,4 +44,4 @@ def content_scores(features, profile_vector):
 def matching_tags(features, activity_id, tag_weights, limit=2):
     """Tags shared by the user and the activity, strongest first (for explanations)."""
     shared = [t for t in features.tags[features.index[activity_id]] if tag_weights.get(t, 0) > 0]
-    return sorted(shared, key=lambda t: -tag_weights[t])[:limit]
+    return sorted(shared, key=lambda t: (-tag_weights[t], t))[:limit]

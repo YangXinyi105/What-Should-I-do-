@@ -38,7 +38,7 @@
   background-image: linear-gradient(#071214, #071214),
     linear-gradient(137.48deg, #ffd27a 10%, #f4ad5a 38%, #5fe3cc 68%, #7cc9f2 90%);
   background-origin: border-box;
-  background-clip: content-box, border-box;
+  background-clip: padding-box, border-box;
   font: inherit;
   color: #fff;
 }
@@ -76,7 +76,7 @@
 .uv-space-btn:active {
   border: double 4px #5fe3cc;
   background-origin: border-box;
-  background-clip: content-box, border-box;
+  background-clip: padding-box, border-box;
   animation: none;
 }
 .uv-space-btn:active .uv-circle { background: #5fe3cc; }
@@ -262,8 +262,8 @@
 /* ---------- Star rating ---------- */
 .uv-rating {
   display: inline-flex;
-  flex-direction: row-reverse;   /* DOM order is 5..1 so the CSS sibling trick fills left-to-right */
-  justify-content: flex-end;
+  flex-direction: row;
+  justify-content: flex-start;
   gap: 0.3rem;
   --stroke: rgba(255, 255, 255, 0.45);
   --fill: #ffc73a;
@@ -284,7 +284,8 @@
 @keyframes uv-idle { from { stroke-dashoffset: 24; } }
 .uv-rating label:hover svg { stroke: var(--fill); }
 .uv-rating input:focus-visible + label svg { stroke: var(--fill); filter: drop-shadow(0 0 4px var(--fill)); }
-.uv-rating input:checked ~ label svg {
+.uv-rating label:has(~ input:checked) svg,
+.uv-rating input:checked + label svg {
   transition: 0s;
   animation: uv-idle 4s linear infinite, uv-yippee 0.75s backwards;
   fill: var(--fill);

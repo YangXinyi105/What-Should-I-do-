@@ -8,6 +8,8 @@ Volinsky, 2009) kept as a comparison model for the offline evaluation.
 """
 import numpy as np
 
+MIN_NEIGHBOUR_SIMILARITY = 0.15
+
 
 def _rating_matrix(ratings, item_ids):
     """ratings: iterable of (user, item, rating) -> dense matrix with NaN gaps."""
@@ -55,10 +57,11 @@ class ItemCF:
         np.fill_diagonal(sim, 0.0)
         sim = np.clip(sim, 0.0, None)                        # positive neighbours only
 
-        # Keep exactly the k strongest neighbours of each activity (ties broken arbitrarily;
-        # a ">= cutoff" test kept dozens of tied weak neighbours on sparse data).
+        # Use activity ID to resolve tied similarities. Tiny BLAS rounding
+        # differences should not select a different neighbour at the cutoff.
         if self.neighbours < sim.shape[1]:
-            top = np.argpartition(-sim, self.neighbours - 1, axis=1)[:, :self.neighbours]
+            tie_break = np.broadcast_to(self.item_ids, sim.shape)
+            top = np.lexsort((tie_break, -np.round(sim, 12)), axis=1)[:, :self.neighbours]
             keep = np.zeros(sim.shape, dtype=bool)
             np.put_along_axis(keep, top, True, axis=1)
             sim = np.where(keep, sim, 0.0)
@@ -84,6 +87,27 @@ class ItemCF:
         with np.errstate(invalid="ignore", divide="ignore"):
             pred = np.where(denominator > 1e-9, mu + numerator / denominator, np.nan)
         return np.clip(pred, 1.0, 5.0)
+
+    def confidence(self, user_ratings, min_sim=MIN_NEIGHBOUR_SIMILARITY, *, return_details=False):
+        """Measure candidate-specific support after similarity shrinkage and top-k selection.
+
+        The denominator counts distinct catalogue items with an explicit or implicit
+        rating. Only retained neighbours meeting the inclusive threshold contribute.
+        Request details to expose the factors used for each candidate's weight.
+        """
+        rated = [self.index[aid] for aid in user_ratings if aid in self.index]
+        links = self.similarity[:, rated]
+        valid = (links > 0) & (links >= min_sim)
+        count = valid.sum(axis=1)
+        strength = np.divide(links.sum(axis=1, where=valid), count,
+                             out=np.zeros(len(self.item_ids)), where=count > 0)
+        coverage = count / max(1, len(rated))
+        confidence = np.clip(strength * coverage, 0.0, 1.0)
+        if return_details:
+            return {"rated_items": len(rated), "valid_neighbours": count,
+                    "neighbour_coverage": coverage, "neighbour_strength": strength,
+                    "neighbour_confidence": confidence}
+        return confidence
 
     def best_reason(self, activity_id, user_ratings, min_similarity=0.25):
         """The liked activity that contributed most to this prediction, if it is a strong link."""

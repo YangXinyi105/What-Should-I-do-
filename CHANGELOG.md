@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.2.0 (confidence-weighted hybrid)
+- Compute the ItemCF weight separately for each candidate from personal feedback count, average useful-neighbour similarity and coverage. A useful neighbour has retained similarity at least 0.15. Content, popularity, context and diversity remain available in their existing roles.
+- Keep the previous feedback-count-only hybrid as an offline control. Compare both methods on the same three splits and expose candidate-specific evidence in the recommendation explanation.
+
+## v4.1.1 (second review of the local build)
+- Preserve the last complete evaluation and benchmark if a new run fails. Tie the published charts and evidence to one run.
+- Check browser response bodies and ambiguous session changes, and exercise recovery in a repeatable browser test.
+- Harden database and catalogue failure paths, and align the documentation with the behaviour tested.
+
+## v4.1 (local review build)
+- Ship source, catalogue and reproducible evaluation data. Generate a fresh application database on first start.
+- Protect the shared demo, persist login throttling and preserve concurrent feedback updates. Make refusal of personalisation effective from registration.
+- Use unseen, eligible activities when deciding whether to relax context, and show the relevance score used before diversity re-ranking.
+- Start with local graphics, isolate session-specific browser state and handle failed account actions.
+- Pin the Python environment, isolate Windows dependencies and confirm the reset shortcut. The test workflow covers Windows and Linux.
+
 ## v4.0 (final release: reversible feedback and database version gate)
 - Reversible feedback (Hongkai Zeng): the profile keeps each user's selected tag weights as a baseline and derives
   effective interests from the current likes, dislikes and ratings, clipped once to 0-1. Undo, rating removal and
@@ -10,7 +26,7 @@
   database is inspected read-only and refused before any write, so stored v3 weights are never counted twice
   (5 tests in `tests/test_db_version.py`).
 - Datasheet states vocabulary v1.3 and its SHA-256; Windows launchers check dependencies and return the exit code.
-- 155 tests pass; the release run and source hashes are recorded in `docs/VERIFICATION_4.json`.
+- The original v4.0 verification recorded 155 passing tests.
 
 ## v3.0 (interface refresh)
 - Interface refresh (Yang Xinyi): the violet and pink palette was replaced by near-black, a teal light source and warm

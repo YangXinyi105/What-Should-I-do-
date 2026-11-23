@@ -1,0 +1,6 @@
+{
+  "name": "freehour-browser-tests",
+  "private": true,
+  "scripts": { "test:browser": "node --test tests/browser_smoke.cjs" },
+  "devDependencies": { "playwright": "1.62.0" }
+}

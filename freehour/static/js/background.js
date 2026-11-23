@@ -1,15 +1,5 @@
-/* Background scene: a looping video plus a drifting particle field.
- *
- * Videos are free "Animated Backgrounds" from MotionSites (motionsites.ai). Their
- * terms allow use inside websites you build but not redistribution of the files,
- * so we stream them from MotionSites' CDN instead of committing them to Git.
- * Offline, on data-saver, or with "reduce motion", only the particles are shown.
- *
- * v3.0: the default scene is the calm "Misty lake" and a dark "Earth at night"
- * scene was added; the pink scene was removed. The particle field is our own
- * code; its look follows activetheory.net (teal light, warm amber bokeh, slow
- * drift). Glows are pre-rendered sprites drawn with additive blending, and motion
- * is time-based, so it stays smooth on 60, 120 and 144 Hz screens.
+/* The local particle scene is the default. An explicitly selected online
+ * scene streams a video from MotionSites. A still frame respects reduced motion.
  */
 (function () {
   const CDN = "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/";
@@ -23,7 +13,7 @@
     { id: "particles", name: "Particles only (offline)", file: null },
   ];
   const KEY = "freehour.scene";
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const saveData = navigator.connection && navigator.connection.saveData;
   const video = document.getElementById("scene-video");
   const select = document.getElementById("scene-select");
@@ -35,34 +25,48 @@
     try { localStorage.setItem(KEY, id); } catch (e) { /* private mode: ignore */ }
   }
 
+  let sceneTimeout;
   function play(id) {
-    const scene = SCENES.find((s) => s.id === id) || SCENES[0];
+    clearTimeout(sceneTimeout);
+    video.oncanplay = null;
+    video.onerror = null;
+    video.pause();
     video.classList.remove("ready");
-    if (!scene.file || reduceMotion || saveData) {
+    const scene = SCENES.find((s) => s.id === id);
+    if (!scene?.file || motionPreference.matches || saveData) {
       video.removeAttribute("src");
       video.load();
       return;
     }
-    let settled = false;
-    const fallback = setTimeout(() => { if (!settled) video.removeAttribute("src"); }, 12000);
-    video.oncanplay = () => {
-      settled = true;
-      clearTimeout(fallback);
-      video.classList.add("ready");
-      video.play().catch(() => {});
+    const stop = () => {
+      clearTimeout(sceneTimeout);
+      video.oncanplay = null;
+      video.onerror = null;
+      video.classList.remove("ready");
+      video.removeAttribute("src");
+      video.load();
     };
-    video.onerror = () => { settled = true; clearTimeout(fallback); video.classList.remove("ready"); };
+    video.oncanplay = () => {
+      clearTimeout(sceneTimeout);
+      video.classList.add("ready");
+    };
+    video.onerror = stop;
     video.src = CDN + scene.file;
+    sceneTimeout = setTimeout(stop, 12000);
+    video.play().catch((error) => {
+      // Changing the selection also interrupts play(); leave the next scene alone.
+      if (error.name !== "AbortError" && video.onerror === stop) stop();
+    });
   }
 
   for (const s of SCENES) {
     const opt = document.createElement("option");
     opt.value = s.id;
-    opt.textContent = s.name;
+    opt.textContent = s.file ? s.name + " (online video)" : s.name;
     select.appendChild(opt);
   }
   const saved = stored();
-  const initial = SCENES.some((s) => s.id === saved) ? saved : "lake";   // old "blush" choice falls back to the lake
+  const initial = SCENES.some((s) => s.id === saved) ? saved : "particles";
   select.value = initial;
   select.addEventListener("change", () => { remember(select.value); play(select.value); });
   play(initial);
@@ -151,15 +155,20 @@
   }
 
   function start() {
-    if (running || reduceMotion || document.hidden) return;
+    if (running || motionPreference.matches || document.hidden) return;
     running = true;
     last = 0;
     requestAnimationFrame(frame);
   }
 
-  window.addEventListener("resize", () => { resize(); if (reduceMotion) draw(0); });
+  window.addEventListener("resize", () => { resize(); if (motionPreference.matches) draw(0); });
   window.addEventListener("pointermove", (e) => { pointer.x = e.clientX / w; pointer.y = e.clientY / h; }, { passive: true });
   document.addEventListener("visibilitychange", () => { if (document.hidden) running = false; else start(); });
+  motionPreference.addEventListener("change", () => {
+    play(select.value);
+    if (motionPreference.matches) { running = false; draw(0); }
+    else start();
+  });
   resize();
   draw(0);                                             // reduced motion: one still frame
   start();

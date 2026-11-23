@@ -106,3 +106,9 @@ def test_profile_and_ranking_use_the_same_current_weights(app, user, monkeypatch
 
     monkeypatch.setattr(app.extensions["freehour"].recommender, "recommend", capture)
     assert user.post("/api/recommendations", headers=HEADERS, json={}).status_code == 200
+
+
+def test_undoing_last_reaction_removes_it_from_export(user):
+    react(user, "like")
+    assert react(user, "unlike") == {"reaction": None, "saved": False, "rating": None}
+    assert user.get("/api/profile/export").get_json()["reactions"] == []
