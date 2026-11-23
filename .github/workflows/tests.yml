@@ -2,21 +2,60 @@ name: tests
 
 on:
   push:
-    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.10'
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.12'
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Validate the activity catalogue
-        run: python -m freehour.catalogue
-      - name: Run unit and API tests
-        run: python -m pytest -q
+        if: runner.os != 'Windows'
+        run: python -m pip install -r requirements.txt
+      - name: Check catalogue and tests
+        if: runner.os != 'Windows'
+        run: |
+          python -m freehour.catalogue
+          python -m pytest -q
+      - name: Check the Windows launcher
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          FREEHOUR_NO_PAUSE: '1'
+        run: call run_app.bat test
+      - name: Verify the distributed evaluation
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python -m evaluation.evaluate --verify
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Browser regression on the local service
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        env:
+          FREEHOUR_BASE_URL: http://127.0.0.1:5088
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+          python run.py --port 5088 > "$RUNNER_TEMP/freehour.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 20 --retry-delay 1 --retry-connrefused "$FREEHOUR_BASE_URL/api/meta" -o /dev/null
+          npm run test:browser

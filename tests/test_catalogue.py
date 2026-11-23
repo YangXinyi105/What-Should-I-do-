@@ -143,3 +143,61 @@ def test_failed_seed_rolls_back_closes_connection_and_can_retry(tmp_path, monkey
     with sqlite3.connect(path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM activities").fetchone()[0] == 180
         assert connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
+
+
+def test_spreadsheet_bom_and_unclosed_quoted_cell(tmp_path):
+    path = tmp_path / "catalogue.csv"
+    source = (DATA_DIR / "activities.csv").read_text(encoding="utf-8")
+    path.write_text(source, encoding="utf-8-sig")
+    assert load_activities(path) == load_activities()
+    header = source.splitlines()[0]
+    path.write_text(header + '\n1,"unfinished activity', encoding="utf-8")
+    with pytest.raises(ValueError, match=r"CSV near line 2"):
+        load_activities(path)
+
+
+@pytest.mark.parametrize(("problem", "expected"), [
+    ("missing_groups", "groups list"), ("wrong_tag", "non-empty tag"),
+    ("duplicate", "duplicate tag"), ("missing_colour", "hex colour"),
+    ("repeated_key", "duplicate JSON key"), ("syntax", "line 1"),
+])
+def test_vocabulary_edit_errors_identify_the_problem(tmp_path, problem, expected):
+    import json
+    from freehour.catalogue import load_vocabulary
+
+    vocab = json.loads((DATA_DIR / "tags.json").read_text(encoding="utf-8"))
+    if problem == "missing_groups":
+        del vocab["groups"]
+    elif problem == "wrong_tag":
+        vocab["groups"][0]["tags"][0] = {}
+    elif problem == "duplicate":
+        vocab["groups"][1]["tags"].append(vocab["groups"][0]["tags"][0])
+    elif problem == "missing_colour":
+        del vocab["categories"]["outdoors"]["colour"]
+    text = json.dumps(vocab)
+    if problem == "repeated_key":
+        text = '{"groups": [],' + text[1:]
+    elif problem == "syntax":
+        text = "["
+    path = tmp_path / "tags.json"
+    path.write_text(text, encoding="utf-8-sig")
+    with pytest.raises(ValueError, match=expected):
+        load_vocabulary(path)
+
+
+def test_validation_cli_reports_a_missing_vocabulary_without_a_traceback(tmp_path, monkeypatch, capsys):
+    from freehour import catalogue as module
+    monkeypatch.setattr(module, "DATA_DIR", tmp_path)
+    assert module.main() == 1
+    assert "tags.json" in capsys.readouterr().err
+
+
+def test_simulation_can_sample_a_small_valid_catalogue(catalogue):
+    import numpy as np
+    from freehour.synthetic import generate, quiz_tags
+
+    activities, vocab = catalogue
+    users, ratings = generate(activities[:3], vocab["tags"], n_users=2)
+    assert len(ratings) == 6
+    assert all({aid for uid, aid, _ in ratings if uid == u["index"]} == {a["id"] for a in activities[:3]} for u in users)
+    assert set(quiz_tags({"tag_weights": {"parks": 1, "art": 0.8}}, np.random.default_rng(3))) == {"parks", "art"}

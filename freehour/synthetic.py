@@ -53,6 +53,13 @@ def _sigmoid(x):
 
 def generate(activities, all_tags, n_users=300, seed=2026, min_ratings=12, max_ratings=45):
     """Return (users, ratings). users: list of dicts; ratings: list of (user_index, activity_id, rating)."""
+    if not 0 <= min_ratings <= max_ratings or n_users < 0:
+        raise ValueError("Rating bounds and user count must be non-negative and ordered")
+    # Sampling distinct activities caps a small catalogue at its actual size.
+    min_ratings = min(min_ratings, len(activities))
+    max_ratings = min(max_ratings, len(activities))
+    if n_users and not activities:
+        raise ValueError("Simulated users need a non-empty activity catalogue")
     rng = np.random.default_rng(seed)
     names = list(PERSONAS)
 
@@ -105,6 +112,13 @@ def generate(activities, all_tags, n_users=300, seed=2026, min_ratings=12, max_r
 def quiz_tags(user, rng, n=5):
     """Simulate the onboarding quiz: a user picks tags they genuinely like (with some noise)."""
     ranked = sorted(user["tag_weights"], key=lambda t: -user["tag_weights"][t])
-    picks = list(rng.choice(ranked[:6], size=3, replace=False))
-    picks += [t for t in rng.choice(ranked[6:15], size=n - 3, replace=False)]
+    if n < 0:
+        raise ValueError("Quiz size must be non-negative")
+    count = min(n, len(ranked))
+    first_count = min(3, count)
+    picks = list(rng.choice(ranked[:6], size=first_count, replace=False))
+    remaining = ranked[6:15] + [tag for tag in ranked[:6] if tag not in picks] + ranked[15:]
+    # Retain the original second-tier sampling on the standard five-tag quiz.
+    second_tier = remaining[:max(len(ranked[6:15]), count - first_count)]
+    picks.extend(rng.choice(second_tier, size=count - first_count, replace=False))
     return {t: 1.0 for t in picks}

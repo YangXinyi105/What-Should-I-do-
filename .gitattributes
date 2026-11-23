@@ -1,0 +1,6 @@
+# Verification hashes the actual file bytes. Preserve them on Windows and Unix checkouts.
+*.py -text
+freehour/data/** -text
+evaluation/PROTOCOL.md -text
+evaluation/results/** -text
+*.bat text eol=crlf

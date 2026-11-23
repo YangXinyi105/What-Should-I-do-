@@ -12,7 +12,7 @@
 </head>
 <body class="landing">
   <div class="scene" aria-hidden="true">
-    <video id="scene-video" muted loop playsinline preload="auto"></video>
+    <video id="scene-video" muted loop playsinline preload="none"></video>
     <canvas id="scene-particles"></canvas>
     <div class="veil"></div>
   </div>
@@ -26,7 +26,7 @@
   <main id="app" tabindex="-1"></main>
 
   <footer class="site-footer">
-    <span>FreeHour v4.0 · Thematic Project 1CWK100 · Group 8 “What Should I Do?”</span>
+    <span>FreeHour <span id="app-version"></span> · Thematic Project 1CWK100 · Group 8 “What Should I Do?”</span>
     <label>Scene
       <select class="select" id="scene-select" aria-label="Background scene"></select>
     </label>

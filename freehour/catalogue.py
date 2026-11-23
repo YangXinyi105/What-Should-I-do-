@@ -6,6 +6,7 @@ data/tags.json; run `python -m freehour.catalogue` before committing changes.
 """
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -29,11 +30,51 @@ _EXPAND = {"social": ("any", COMPANY), "times": ("any", TIMES), "seasons": ("all
 
 
 def load_vocabulary(path=None):
-    """Return the parsed tags.json (groups, categories) plus a flat tag list."""
-    with open(path or DATA_DIR / "tags.json", encoding="utf-8") as f:
-        vocab = json.load(f)
-    vocab["tags"] = [t for group in vocab["groups"] for t in group["tags"]]
-    return vocab
+    """Validate both the model's tag identifiers and the UI's display metadata."""
+    source = Path(path or DATA_DIR / "tags.json")
+
+    def unique_keys(pairs):
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"{source.name}: duplicate JSON key {key!r}")
+            fields[key] = value
+        return fields
+
+    def label(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    with source.open(encoding="utf-8-sig") as stream:
+        try:
+            vocab = json.load(stream, object_pairs_hook=unique_keys)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{source.name} line {exc.lineno}, column {exc.colno}: {exc.msg}") from exc
+    if not isinstance(vocab, dict) or not isinstance(vocab.get("groups"), list) or not vocab["groups"]:
+        raise ValueError(f"{source.name}: expected a non-empty groups list")
+    tags = {}
+    for number, group in enumerate(vocab["groups"], 1):
+        where = f"{source.name} group {number}"
+        if not isinstance(group, dict) or not all(label(group.get(k)) for k in ("name", "icon")):
+            raise ValueError(f"{where}: expected a name and icon")
+        if not isinstance(group.get("tags"), list) or not group["tags"]:
+            raise ValueError(f"{where}: expected a non-empty tags list")
+        for tag in group["tags"]:
+            if not label(tag) or tag != tag.strip():
+                raise ValueError(f"{where}: expected a non-empty tag without surrounding whitespace")
+            if tag in tags:
+                raise ValueError(f"{where}: duplicate tag {tag!r} (first appeared in group {tags[tag]})")
+            tags[tag] = number
+
+    categories = vocab.get("categories")
+    if not isinstance(categories, dict) or not categories:
+        raise ValueError(f"{source.name}: expected a non-empty categories object")
+    for name, category in categories.items():
+        if not label(name) or not isinstance(category, dict) or not label(category.get("label")):
+            raise ValueError(f"{source.name}: category {name!r} needs a display label")
+        colour = category.get("colour")
+        if not isinstance(colour, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", colour):
+            raise ValueError(f"{source.name}: category {name!r} needs a six-digit hex colour")
+    return {**vocab, "tags": list(tags)}
 
 
 def _split(value):
@@ -78,19 +119,22 @@ def _parse_row(row):
 
 def load_activities(path=None):
     """Read the catalogue CSV into a list of plain dicts (JSON-friendly)."""
-    with open(path or DATA_DIR / "activities.csv", encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        if (reader.fieldnames is None or len(reader.fieldnames) != len(FIELDS)
-                or set(reader.fieldnames) != set(FIELDS)):
-            raise ValueError("CSV header must contain each catalogue column exactly once: " + ", ".join(FIELDS))
-        activities = []
-        for row in reader:
-            try:
-                if None in row:
-                    raise ValueError("more values than header columns")
-                activities.append(_parse_row(row))
-            except ValueError as exc:
-                raise ValueError(f"CSV line {reader.line_num}: {exc}") from None
+    with open(path or DATA_DIR / "activities.csv", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f, strict=True)
+        try:
+            if (reader.fieldnames is None or len(reader.fieldnames) != len(FIELDS)
+                    or set(reader.fieldnames) != set(FIELDS)):
+                raise ValueError("CSV header must contain each catalogue column exactly once: " + ", ".join(FIELDS))
+            activities = []
+            for row in reader:
+                try:
+                    if None in row:
+                        raise ValueError("more values than header columns")
+                    activities.append(_parse_row(row))
+                except ValueError as exc:
+                    raise ValueError(f"CSV line {reader.line_num}: {exc}") from None
+        except csv.Error as exc:
+            raise ValueError(f"CSV near line {reader.reader.line_num}: {exc}") from exc
         return activities
 
 
@@ -202,19 +246,24 @@ def summary(activities, vocab):
     }
 
 
-if __name__ == "__main__":
-    vocabulary = load_vocabulary()
+def main():
     try:
+        vocabulary = load_vocabulary()
         items = load_activities()
-    except ValueError as exc:
-        print("PROBLEM:", exc)
-        sys.exit(1)
+    except (OSError, ValueError) as exc:
+        print("PROBLEM:", exc, file=sys.stderr)
+        return 1
     issues = validate(items, vocabulary)
     for issue in issues:
         print("PROBLEM:", issue)
     if issues:
-        sys.exit(1)
+        return 1
     stats = summary(items, vocabulary)
     unused = [t for t, n in stats["tag_counts"].items() if n == 0]
     print(f"{stats['activities']} activities, {stats['categories']} categories, "
           f"{stats['tags']} tags, {len(issues)} problems, unused tags: {unused or 'none'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
