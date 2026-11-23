@@ -217,6 +217,49 @@ test("a stalled startup can be retried and a late route failure cannot replace a
 });
 
 
+test("retrying a committed save after a lost response keeps one bookmark", async () => {
+  const browser = await chromium.launch({ channel: process.env.FREEHOUR_CHROMIUM_CHANNEL });
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(8000);
+    const api = page.context().request;
+    const account = { username: "qa_" + randomUUID().slice(0, 8), password: "test-only-password" };
+    assert.equal((await api.post(base + "/api/register", { headers, data: account })).status(), 201);
+    assert.equal((await api.post(base + "/api/onboarding", { headers, data: { consent: false } })).status(), 200);
+    const savedIds = async () => (await (await api.get(base + "/api/profile")).json()).saved.map(a => a.id);
+    assert.deepEqual(await savedIds(), []);
+    await page.goto(base);
+    await page.getByRole("button", { name: "Find something to do" }).click();
+    const card = page.locator(".rec-card").first();
+    const title = await card.locator("h3").innerText();
+    const bookmark = card.locator(".uv-bookmark");
+    let firstSave;
+    await page.route("**/api/feedback", async route => {
+      firstSave = route.request().postDataJSON();
+      const committed = await route.fetch();
+      assert.equal(committed.status(), 200);
+      assert.equal((await committed.json()).state.saved, true);
+      await route.abort();
+    }, { times: 1 });
+    await bookmark.click();
+    await page.getByText(/Reload to check the saved state/).waitFor();
+    assert.equal(firstSave.action, "save");
+    assert.deepEqual(await savedIds(), [firstSave.activity_id]);
+    const retried = page.waitForResponse(r => r.url().endsWith("/api/feedback"));
+    await bookmark.click();
+    const ack = await retried;
+    assert.deepEqual(ack.request().postDataJSON(), firstSave);
+    assert.equal((await ack.json()).state.saved, true);
+    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    await page.reload();
+    await page.getByRole("heading", { name: "You are in control" }).waitFor();
+    assert.deepEqual(await savedIds(), [firstSave.activity_id]);
+    assert.equal(await page.locator(".list-item").getByText(title, { exact: true }).count(), 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a late sunny response cannot replace the rainy results or pagination history", async () => {
   const browser = await chromium.launch({ channel: process.env.FREEHOUR_CHROMIUM_CHANNEL });
   try {
