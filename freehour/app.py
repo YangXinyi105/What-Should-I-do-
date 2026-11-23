@@ -294,7 +294,7 @@ def create_app(db_path=None, synthetic_users=300):
                 raise ValueError("Expected an evaluation object")
             # Flask and browsers disagree on non-finite floats. Reject such reports
             # here so the live dataset statistics can still be read as valid JSON.
-            json.dumps(metrics, allow_nan=False)
+            json.dumps(metrics, allow_nan=False, ensure_ascii=False).encode("utf-8")
             rows = metrics.get("algorithms", [])
             fields = ("precision@10", "recall@10", "ndcg@10", "hit_rate@10", "coverage", "diversity", "novelty")
             if not isinstance(rows, list) or any(

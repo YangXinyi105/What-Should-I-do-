@@ -568,6 +568,18 @@ def compute_run(output, pilot, chart_issue):
     return result
 
 
+def promote_run(stage, complete):
+    """Allow short-lived Windows file handles to close before publishing."""
+    for attempt in range(5):
+        try:
+            stage.rename(complete)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 4:
+                raise
+            time.sleep(0.1 * 2 ** attempt)
+
+
 def publish_run(root, pilot=False, charts_only=False):
     chart_issue = chart_unavailable_reason()
     if charts_only and chart_issue:
@@ -594,7 +606,7 @@ def publish_run(root, pilot=False, charts_only=False):
         result["artifact_directory"] = run_name
         write_json(stage / "metrics.json", result)
         complete = root / run_name
-        stage.rename(complete)
+        promote_run(stage, complete)
         try:
             # This is the commit point. Readers that opened the previous manifest keep its directory.
             atomic_json(root / "metrics.json", result)
