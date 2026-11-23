@@ -217,6 +217,50 @@ test("a stalled startup can be retried and a late route failure cannot replace a
 });
 
 
+test("a late sunny response cannot replace the rainy results or pagination history", async () => {
+  const browser = await chromium.launch({ channel: process.env.FREEHOUR_CHROMIUM_CHANNEL });
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(8000);
+    await page.goto(base);
+    await page.getByRole("button", { name: "Try the demo account" }).click();
+    const weather = page.getByRole("radiogroup", { name: "Weather" });
+    await weather.locator('label[title="Sunny"]').click();
+    await page.evaluate(() => {
+      const read = Response.prototype.json;
+      Response.prototype.json = async function () {
+        const data = await read.call(this);
+        if (this.url.endsWith("/api/recommendations") && data.context?.weather === "sunny") {
+          await new Promise(resolve => { window.releaseSunny = resolve; });
+        }
+        return data;
+      };
+    });
+    const find = page.getByRole("button", { name: "Find something to do" });
+    await find.click();
+    await page.waitForFunction(() => typeof window.releaseSunny === "function");
+    await weather.locator('label[title="Rainy"]').click();
+    const rainyResponse = page.waitForResponse(r => r.url().endsWith("/api/recommendations"));
+    await find.click();
+    const rainy = await (await rainyResponse).json();
+    assert.equal(rainy.context.weather, "rainy");
+    assert.ok(rainy.items.length);
+    await page.locator(".results-head").filter({ hasText: "rainy" }).waitFor();
+    // Run assertions after the released response's promise handlers have finished.
+    await page.evaluate(() => { window.releaseSunny(); return new Promise(resolve => setTimeout(resolve, 0)); });
+    assert.match(await page.locator(".results-head").innerText(), /rainy/);
+    assert.deepEqual(await page.locator(".rec-card h3").allTextContents(), rainy.items.map(i => i.activity.title));
+    assert.equal(await page.locator(".discover section[aria-live]").getAttribute("aria-busy"), "false");
+    const next = page.waitForRequest(r => r.url().endsWith("/api/recommendations"));
+    await page.getByRole("button", { name: "Show more ideas" }).click();
+    const batch = (await next).postDataJSON();
+    assert.deepEqual(batch.context, rainy.context);
+    assert.deepEqual(batch.exclude, rainy.items.map(i => i.activity.id));
+  } finally {
+    await browser.close();
+  }
+});
+
 test("candidate explanations use the individual collaborative weights returned by the live model", async () => {
   const browser = await chromium.launch();
   try {
