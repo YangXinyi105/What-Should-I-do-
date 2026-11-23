@@ -44,6 +44,8 @@ outside the user's history count as neighbours.
     alpha_i = 0.3 * data_confidence * neighbour_confidence_i
     relevance_i = 0.9 * [alpha_i * CF_i + (1 - alpha_i) * CB_i] + 0.1 * POP_i
 
+The confidence-weighted hybrid adjusts the 10% popularity term. Each pair of distinct items gets a co-like count from training users who rated both at least four. Divide by the geometric mean of their positive-rating counts after adding five to each count. For each activity, average the user interest weights over its tags and add its observed rating minus three when available. Multiply these interests by the co-like matrix, scale supported scores to [0, 1], and blend them into Bayesian popularity with weight `n / (n + 8)`. No history, unsupported items and flat scores retain Bayesian popularity.
+
 A missing CF prediction sets the effective weight to zero and substitutes the content
 score before blending. The original ItemCF estimate still uses positive neighbours,
 including weak links. The 0.15 threshold governs confidence in that estimate.

@@ -282,7 +282,26 @@ def test_no_similar_neighbours_gives_low_cf_weight(recommender, monkeypatch):
     scores, info = recommender.score_all(UserProfile(ratings={ids[0]: 4}))
     assert np.isfinite(info["cf"][1])
     assert info["valid_neighbours"][1] == info["cf_weight"][1] == 0
-    assert scores[1] == pytest.approx(0.9 * info["cb"][1] + 0.1 * recommender.popularity[1])
+    assert scores[1] == pytest.approx(0.9 * info["cb"][1] + 0.1 * info["popularity"][1])
+
+
+def test_co_liked_popularity_uses_history_and_falls_back_without_support(catalogue):
+    from freehour.recommender import FreeHourRecommender
+
+    items = catalogue[0][:4]
+    a, b, c, d = [item["id"] for item in items]
+    model = FreeHourRecommender(items, [(1, a, 5), (1, b, 4), (2, a, 4), (2, b, 5),
+                                        (3, a, 5), (3, c, 4), (3, d, 2)])
+    user = UserProfile(ratings={a: 5})
+    _, warm = model.score_all(user)
+    _, legacy = model.score_all(user, "legacy_hybrid")
+    np.testing.assert_allclose(legacy["popularity"], model.popularity)
+    assert warm["popularity"][1] == pytest.approx(model.popularity[1] + (1 - model.popularity[1]) / 9)
+    assert warm["popularity"][2] == pytest.approx(model.popularity[2] * 8 / 9)
+    assert warm["popularity"][3] == model.popularity[3]
+    model.update_ratings([(1, a, 5)])
+    _, refreshed = model.score_all(user)
+    np.testing.assert_allclose(refreshed["popularity"], model.popularity)
 
 
 def test_strong_neighbours_increase_cf_weight(recommender, monkeypatch):
@@ -322,7 +341,7 @@ def test_nan_cf_prediction_falls_back_to_content_score(recommender, monkeypatch)
     monkeypatch.setattr(recommender.cf, "predict", lambda ratings: predicted)
     scores, info = recommender.score_all(UserProfile(ratings={ids[0]: 5}))
     assert info["neighbour_confidence"][1] > 0 and info["cf_weight"][1] == 0
-    assert scores[1] == pytest.approx(0.9 * info["cb"][1] + 0.1 * recommender.popularity[1])
+    assert scores[1] == pytest.approx(0.9 * info["cb"][1] + 0.1 * info["popularity"][1])
     assert np.isfinite(scores).all()
 
 
@@ -357,6 +376,7 @@ def test_recommendation_cards_report_effective_weights_and_hide_private_evidence
     for card in result["items"]:
         k = recommender.features.index[card["activity"]["id"]]
         values = card["components"]
+        assert values["popularity"] == round(float(info["popularity"][k]), 3)
         for name in fields:
             assert values[name] == pytest.approx(info[name][k])
         assert values["data_confidence"] == pytest.approx(3 / 11)
