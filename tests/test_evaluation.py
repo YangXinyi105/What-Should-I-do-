@@ -144,3 +144,30 @@ def test_chart_render_failure_preserves_the_published_metrics(tmp_path, monkeypa
     with pytest.raises(OSError, match="chart destination"):
         evaluate.publish_run(tmp_path, charts_only=True)
     assert manifest.read_bytes() == original and not (tmp_path / "algorithms.png").exists()
+@pytest.mark.parametrize("failures", [1, 5])
+def test_windows_publish_retry(tmp_path, monkeypatch, failures):
+    from evaluation import evaluate
+    from pathlib import Path
+
+    stage, dest = tmp_path / "stage", tmp_path / "published"
+    stage.mkdir()
+    rename = Path.rename
+    calls = []
+
+    def temporarily_locked(path, target):
+        calls.append(target)
+        if len(calls) <= failures:
+            err = PermissionError("directory is busy")
+            err.winerror = 5
+            raise err
+        return rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", temporarily_locked)
+    monkeypatch.setattr(evaluate.time, "sleep", lambda _: None)
+    if failures == 5:
+        with pytest.raises(PermissionError):
+            evaluate.promote_run(stage, dest)
+        assert stage.exists() and not dest.exists() and len(calls) == 5
+    else:
+        evaluate.promote_run(stage, dest)
+        assert dest.exists() and len(calls) == 2

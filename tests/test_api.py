@@ -435,7 +435,8 @@ def test_bad_offline_evaluation_keeps_live_insights_usable(client, tmp_path, mon
     monkeypatch.setattr(webapp, "RESULTS_DIR", tmp_path)
     assert client.get("/api/insights").get_json()["evaluation_status"] == "missing"
     for raw in ('{"algorithms":', '{"algorithms":[{"name": "incomplete"}]}',
-                '{"metric":NaN}', '{"artifact_directory":"run-' + 'a' * 32 + '"}'):
+                '{"metric":NaN}', r'{"note":"\ud800"}',
+                '{"artifact_directory":"run-' + 'a' * 32 + '"}'):
         (tmp_path / "metrics.json").write_text(raw, encoding="utf-8")
         result = client.get("/api/insights")
         assert result.status_code == 200
