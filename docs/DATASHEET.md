@@ -33,6 +33,11 @@ in the accompanying change record.
   8 seeded ratings and any later user interactions.
 
 ## Validation and import
+
+`python -m freehour.catalogue --activities "draft/activities.csv"` checks a draft spreadsheet export against the
+bundled tag vocabulary. To check a proposed vocabulary too, add `--vocabulary "draft/tags.json"`. Either option
+can be used on its own. The command reads the selected files and returns a nonzero exit code if validation fails.
+
 `python -m freehour.catalogue` checks the catalogue. Both files accept UTF-8 with or without a byte-order mark. The vocabulary loader checks the group names and icons, unique tags, category labels and six-digit colour values before import. A repeated JSON key is rejected. The CSV must have all 18 columns exactly once, with `0` or
 `1` in each flag column. Invalid flags and malformed rows produce an error with the CSV line number. Parsed
 records must have unique positive IDs, non-empty titles and emoji, known categories and tags, whole-number
