@@ -1,10 +1,14 @@
-"""Context-aware filtering: is this activity possible *right now*?
+"""Context-aware pre-filtering, progressive constraint relaxation, and soft re-weighting.
 
-Following the contextual pre-filtering idea of Adomavicius and Tuzhilin (2011),
-hard rules first remove activities that do not fit the user's situation. Rules
-that protect the user (budget, weather safety, season, accessibility) are never
-relaxed. If fewer than `min_results` activities survive, softer rules are
-relaxed one by one and the user is told exactly what was relaxed.
+Following contextual pre-filtering (Adomavicius and Tuzhilin, 2011):
+1. Hard rules eliminate activities incompatible with the user's immediate situation.
+   User-protective constraints (budget ceiling, weather safety, season, step-free
+   accessibility) are *never* relaxed.
+2. When fewer than `min_results` candidates survive, softer situational constraints
+   (`time_of_day`, `duration`, `company`, `setting`) are relaxed one step at a time
+   and any constraint actually exceeded by the returned pool is disclosed in the UI.
+3. Surviving candidates receive a continuous `soft_score` in `[0, 1]` that nudges
+   their final ranking toward activities comfortably suited to the moment.
 """
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -12,6 +16,7 @@ import math
 
 from ..catalogue import COMPANY, SEASONS, TIMES, WEATHER
 
+# Ordered sequence in which soft situational rules are relaxed when exact matches are scarce.
 RELAX_ORDER = ("time_of_day", "duration", "company", "setting")
 RELAX_LABELS = {
     "time_of_day": "time of day",
@@ -22,10 +27,12 @@ RELAX_LABELS = {
 
 
 def season_for(month):
-    return SEASONS[(month % 12) // 3 - 1]       # Dec-Feb winter, Mar-May spring ...
+    """Map calendar month `1..12` to meteorological season (Dec–Feb winter, Mar–May spring, etc.)."""
+    return SEASONS[(month % 12) // 3 - 1]
 
 
 def time_of_day_for(hour):
+    """Map 24-hour clock `0..23` into FreeHour's four time-of-day buckets."""
     if 5 <= hour < 12:
         return "morning"
     if 12 <= hour < 18:
@@ -37,24 +44,31 @@ def time_of_day_for(hour):
 
 @dataclass
 class Context:
-    minutes: int = 120
-    budget: int = 100000          # maximum spend in CNY
-    company: str = "solo"
-    energy: int = 0               # 0 = no preference, 1 chill .. 3 active
-    weather: str = "sunny"
+    """Validated snapshot of the user's current free-time situation and filter toggles."""
+
+    minutes: int = 120            # Available free time window in minutes (10..1440)
+    budget: int = 100000          # Maximum spend in CNY (100000 represents "any budget")
+    company: str = "solo"         # Social group: solo / friends / date / family
+    energy: int = 0               # Desired physical intensity: 0 = any, 1 = chill .. 3 = active
+    weather: str = "sunny"        # Current weather: sunny / cloudy / rainy / hot / cold
     time_of_day: str = "afternoon"
     season: str = "autumn"
-    setting: str = "any"          # indoor / outdoor / any
-    accessible_only: bool = False
-    prefer_eco: bool = False
-    limit_screen: bool = False
-    adventurous: float = 0.3      # 0 = familiar .. 1 = surprise me
-    include_done: bool = False    # allow activities the user has already rated
+    setting: str = "any"          # Preferred setting: indoor / outdoor / any
+    accessible_only: bool = False # Restrict strictly to step-free activities
+    prefer_eco: bool = False      # Soft-boost low-carbon activities
+    limit_screen: bool = False    # Soft-penalise screen-based activities
+    adventurous: float = 0.3      # Diversity/novelty slider: 0.0 = familiar .. 1.0 = surprise me
+    include_done: bool = False    # Allow activities the user has already explicitly rated
 
     @classmethod
     def from_dict(cls, data, now=None, strict=False):
-        """Parse controls, clamping finite numbers. A naive test clock denotes Wuhan local time."""
-        # The catalogue is local to Wuhan. Host time may belong to the marker's country.
+        """Parse and clamp a raw request dict into a `Context` instance.
+
+        When `strict=True` (used by `/api/recommendations`), malformed types raise `ValueError`;
+        when `strict=False`, invalid fields fall back safely to defaults. Time-zone-aware clocks
+        are converted to Wuhan local time (UTC+8), while naive clocks are treated as Wuhan time.
+        """
+        # Align default season and time-of-day with Wuhan (UTC+8), regardless of server timezone.
         wuhan = timezone(timedelta(hours=8))
         if now is None:
             now = datetime.now(wuhan)
@@ -70,6 +84,7 @@ class Context:
         def number(key, default, low, high, cast=int):
             try:
                 value = data.get(key, default)
+                # Reject `bool` explicitly since `isinstance(True, int)` is True in Python.
                 if isinstance(value, bool):
                     raise ValueError
                 value = float(value)
@@ -115,8 +130,8 @@ class Context:
 
 
 def fits(a, ctx, relaxed=frozenset()):
-    """Apply absolute limits plus any soft constraints still active."""
-    # Never relaxed: money, safety, season and accessibility.
+    """Return True if activity `a` satisfies all hard limits and unrelaxed soft constraints."""
+    # Non-negotiable guardrails: budget, weather safety, season, and step-free accessibility.
     if a["cost_cny"] > ctx.budget:
         return False
     if ctx.weather in a["avoid_weather"]:
@@ -125,7 +140,7 @@ def fits(a, ctx, relaxed=frozenset()):
         return False
     if ctx.accessible_only and not a["accessible"]:
         return False
-    # Relaxable rules.
+    # Soft situational constraints (selectively bypassed when listed in `relaxed`).
     limit = ctx.minutes * (1.5 if "duration" in relaxed else 1.0)
     if a["duration_min"] > limit:
         return False
@@ -140,7 +155,11 @@ def fits(a, ctx, relaxed=frozenset()):
 
 
 def candidates(activities, ctx, min_results=6):
-    """Return (activities that fit, list of rules that had to be relaxed)."""
+    """Filter `activities` for `ctx`, progressively relaxing soft rules until `min_results` match.
+
+    Returns `(pool, used_relaxations)`, omitting any relaxed rule that no candidate in `pool`
+    actually needed so the UI banner never over-reports relaxations.
+    """
     relaxed = []
     pool = [a for a in activities if fits(a, ctx)]
     for rule in RELAX_ORDER:
@@ -148,34 +167,35 @@ def candidates(activities, ctx, min_results=6):
             break
         relaxed.append(rule)
         pool = [a for a in activities if fits(a, ctx, frozenset(relaxed))]
-    # Describe only constraints actually exceeded by a returned candidate.
+    # Report only rules whose removal from `relaxed` would disqualify at least one returned item.
     used = [rule for rule in relaxed if any(not fits(a, ctx, set(relaxed) - {rule}) for a in pool)]
     return pool, used
 
 
 def soft_score(a, ctx):
-    """How comfortably an activity fits the situation (0..1); used to re-weight."""
+    """Score `[0, 1]` how comfortably activity `a` suits `ctx` (used to re-weight relevance)."""
     energy = 1.0 if not ctx.energy else 1.0 - abs(a["energy"] - ctx.energy) / 2.0
     ratio = a["duration_min"] / ctx.minutes
     if ratio > 1:
-        time_fit = max(0.0, 1.5 - ratio) / 0.5 * 0.6       # only when duration was relaxed
+        time_fit = max(0.0, 1.5 - ratio) / 0.5 * 0.6       # Penalise stretched durations up to the 1.5x cap
     elif ratio >= 0.35:
-        time_fit = 1.0
+        time_fit = 1.0                                     # Sweet spot: fills 35%–100% of available time
     else:
-        time_fit = 0.5 + ratio / 0.35 * 0.5                # a 10-min idea for a free day
+        time_fit = 0.5 + ratio / 0.35 * 0.5                # Mildly down-weight tiny 10-min tasks on a free day
     score = 0.2 + 0.45 * energy + 0.35 * time_fit
     if ctx.prefer_eco and a["eco"]:
         score += 0.1
     if ctx.limit_screen and a["screen"]:
         score -= 0.3
     if ctx.minutes <= 60 and a["location"] in ("city", "daytrip"):
-        score -= 0.15                                      # travel eats short windows
+        score -= 0.15                                      # Transit overhead eats into <= 1-hour windows
     if ctx.weather == "hot" and a["setting"] == "outdoor" and a["energy"] == 3:
-        score -= 0.2
+        score -= 0.2                                       # Discourage strenuous outdoor exertion in high heat
     return min(max(score, 0.0), 1.0)
 
 
 def _duration(minutes):
+    """Format a minute count concisely (`45 min`, `1.5 h`, `a full day`) for explanation strings."""
     if minutes < 60:
         return f"{minutes} min"
     hours = minutes / 60
@@ -183,7 +203,7 @@ def _duration(minutes):
 
 
 def reasons(a, ctx):
-    """Plain-language reasons why the activity suits the current situation."""
+    """Generate human-readable explanations describing why activity `a` fits situation `ctx`."""
     if a["duration_min"] > ctx.minutes:
         extra = a["duration_min"] - ctx.minutes
         out = [f"Needs {_duration(extra)} extra (takes about {_duration(a['duration_min'])}); time limit relaxed"]

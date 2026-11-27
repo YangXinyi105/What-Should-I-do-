@@ -1,29 +1,37 @@
-"""Content representation of activities.
+"""Hybrid content representation of catalogue activities.
 
-Each activity becomes a short "document" (tags repeated three times, the
-category twice, then the title and description) which is vectorised with
-TF-IDF (Salton and Buckley, 1988). We append one-hot structured attributes
-(energy, setting, cost band, location, company) so that two activities with
-similar words but very different practicalities do not look identical.
-Rows are L2-normalised, so a dot product between two rows is their cosine.
+Each activity is embedded into a joint vector space `[text_tfidf | STRUCT_WEIGHT * structured]`:
+1. Text block: controlled tags (repeated 3x), category key (repeated 2x), title, and
+   description vectorised with sublinear TF-IDF (Salton and Buckley, 1988).
+2. Structured block: 19 binary indicators encoding practical facets (energy level,
+   indoor/outdoor setting, CNY cost band, Wuhan location tier, and social company)
+   so activities with similar prose but very different logistics remain distinguishable.
+
+Every item row is L2-normalised to unit length, turning matrix dot products directly
+into cosine similarities for both content-based scoring and MMR diversity.
 """
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ..catalogue import COMPANY, LOCATIONS, SETTINGS, cost_band
 
-STRUCT_WEIGHT = 0.35   # how much practical attributes count against words
-TAG_REPEAT = 3
-CATEGORY_REPEAT = 2
+STRUCT_WEIGHT = 0.35   # Relative weight of structured practical attributes against TF-IDF text
+TAG_REPEAT = 3         # Term-frequency boost for curated interest tags
+CATEGORY_REPEAT = 2    # Term-frequency boost for top-level category identifiers
 
 
 def _normalise_rows(m):
+    """L2-normalise each row of 2D array `m`, guarding zero-norm rows against division by zero."""
     norms = np.linalg.norm(m, axis=1, keepdims=True)
     return m / np.maximum(norms, 1e-12)
 
 
 def _structured(energy=None, setting=None, band=None, location=None, company=()):
-    """One-hot block shared by activities and by user preferences (19 values)."""
+    """Encode practical attributes into a fixed 19-dimensional indicator vector.
+
+    Slot layout: energy (3) | setting (3) | cost_band (4) | location (5) | social company (4).
+    Shared by both activity feature rows and user onboarding preference vectors.
+    """
     v = np.zeros(3 + len(SETTINGS) + 4 + len(LOCATIONS) + len(COMPANY))
     offset = 0
     if energy:
@@ -44,12 +52,15 @@ def _structured(energy=None, setting=None, band=None, location=None, company=())
 
 
 class ItemFeatures:
+    """Precomputed TF-IDF + structured feature matrix and pairwise item cosine similarities."""
+
     def __init__(self, activities):
         self.ids = [a["id"] for a in activities]
         self.index = {aid: i for i, aid in enumerate(self.ids)}
         self.tags = [set(a["tags"]) for a in activities]
 
         docs = [self._document(a) for a in activities]
+        # `token_pattern` keeps hyphenated controlled tags (e.g. `street-food`) as single tokens.
         self.vectorizer = TfidfVectorizer(token_pattern=r"[a-z][a-z\-]+[a-z]",
                                           stop_words="english", sublinear_tf=True)
         text = self.vectorizer.fit_transform(docs).toarray()
@@ -61,20 +72,22 @@ class ItemFeatures:
             for a in activities
         ])
         self.matrix = _normalise_rows(np.hstack([text, STRUCT_WEIGHT * _normalise_rows(struct)]))
-        # Item-item content similarity, reused by MMR and by the ILD metric.
+        # Precomputed `(n_items, n_items)` cosine similarity matrix shared by MMR and ILD metrics.
         self.similarity = self.matrix @ self.matrix.T
 
     @staticmethod
     def _document(a):
+        """Build a synthetic text document weighting tags (3x) and category (2x) above prose."""
         words = [" ".join(a["tags"])] * TAG_REPEAT + [a["category"]] * CATEGORY_REPEAT
         words += [a["title"].lower(), a["description"].lower()]
         return " ".join(words)
 
     def vector(self, activity_id):
+        """Return the unit-length feature row corresponding to `activity_id`."""
         return self.matrix[self.index[activity_id]]
 
     def tag_vector(self, tag_weights):
-        """Project weighted interest tags into the same space as the items."""
+        """Project weighted user interest tags into the TF-IDF subspace (zero-padded on structured slots)."""
         v = np.zeros(self.matrix.shape[1])
         for tag, weight in tag_weights.items():
             if weight <= 0:
@@ -85,7 +98,7 @@ class ItemFeatures:
         return v / norm if norm else v
 
     def preference_vector(self, prefs):
-        """Encode onboarding preferences (energy, setting, budget) as a vector."""
+        """Project onboarding preferences (`energy`, `setting`, `budget`) into the structured subspace."""
         band = {"free": 0, "low": 1, "medium": 2}.get(prefs.get("budget"))
         setting = prefs.get("setting") if prefs.get("setting") in ("indoor", "outdoor") else None
         energy = prefs.get("energy") if prefs.get("energy") in (1, 2, 3) else None

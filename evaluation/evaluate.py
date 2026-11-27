@@ -1,4 +1,12 @@
 """Reproduce evaluation/PROTOCOL.md: --pilot, full run, or --charts-only."""
+# Offline evaluation pipeline and cryptographic audit harness:
+# - Validation audit (seed 99): sweeps `cf_max_weight` caps on separate validation users.
+# - Primary & replication benchmarks (seeds 2026–2028): evaluates 8 ranking methods,
+#   cold-start curves (isolated cohort excluded from background CF training), MMR diversity
+#   trade-offs, RMSE rating predictions, and paired user-bootstrap confidence intervals.
+# - Atomic publication & `--verify`: stages manifests, raw `per_user.jsonl` lists, and
+#   Matplotlib PNGs inside an immutable `run-<uuid>` directory, audits every ranked list
+#   against its frozen split, and atomically flips `results/metrics.json`.
 import argparse
 import copy
 import hashlib
@@ -32,6 +40,7 @@ CAPS = (0.0, 0.1, 0.2, 0.3, 0.5, 0.7)
 HISTORY_COUNTS = (0, 1, 3, 5, 10, 20)
 HYBRID, LEGACY = "Hybrid (FreeHour)", "Hybrid (global baseline)"
 COMPARISON_METRICS = ("precision@10", "ndcg@10", "coverage", "diversity")
+# Okabe-Ito colour-blind-safe palette mapping each evaluated method to a consistent figure colour.
 PALETTE = {"Random": "#8c8c8c", "Popularity": "#555555", "Content-based": "#0072b2",
            "Item-based CF": "#009e73", "Matrix factorisation": "#e69f00",
            LEGACY: "#332288", HYBRID: "#cc79a7", "Hybrid + diversity": "#d55e00"}
@@ -40,11 +49,13 @@ MEASURES = ("precision@10", "recall@10", "ndcg@10", "hit_rate@10", "diversity", 
 
 
 def write_json(path, value):
+    """Write strictly finite UTF-8 JSON into a staged output path."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
 
 
 def environment():
+    """Capture Python, OS, CPU, and library versions for evaluation reproducibility metadata."""
     versions = {p: importlib.metadata.version(p) for p in ("numpy", "scikit-learn", "flask")}
     for optional in ("matplotlib", "pytest"):
         try:
@@ -56,6 +67,7 @@ def environment():
 
 
 def source_hashes():
+    """Compute SHA-256 digests over all evaluation, recommender, synthetic, and catalogue files."""
     paths = [Path(__file__).with_name("artifacts.py"), ROOT / "freehour/synthetic.py", ROOT / "freehour/catalogue.py", Path(__file__), Path(__file__).with_name("PROTOCOL.md")]
     paths += sorted((ROOT / "freehour/recommender").glob("*.py"))
     paths += sorted((ROOT / "freehour/data").glob("*"))
@@ -63,6 +75,11 @@ def source_hashes():
 
 
 def split(ratings, rng):
+    """Partition per-user ratings into `train` and held-out `query` sets.
+
+    Users with fewer than 15 ratings contribute only to background `train` similarity;
+    users with `>= 15` ratings hold out `max(4, int(0.25 * n))` items in `query[u]`.
+    """
     by_user = {}
     for u, i, r in ratings:
         by_user.setdefault(u, []).append((i, r))
@@ -80,6 +97,7 @@ def split(ratings, rng):
 
 
 def prepare_dataset(activities, vocab, seed, n_users, cold_limit):
+    """Generate synthetic users/ratings for `seed` and freeze train/query/quiz/cold-start splits."""
     users, ratings = generate(activities, vocab["tags"], n_users=n_users, seed=seed)
     train, query = split(ratings, random.Random(seed))
     support = {}
@@ -87,6 +105,7 @@ def prepare_dataset(activities, vocab, seed, n_users, cold_limit):
         support.setdefault(u, {})[i] = r
     quiz_rng = np.random.default_rng(seed)
     quiz = {u["index"]: quiz_tags(u, quiz_rng) for u in users}
+    # Cold-start cohort requires at least `max(HISTORY_COUNTS)` (20) support ratings to step 0..20 uniformly.
     eligible = [u for u in query if len(support[u]) >= max(HISTORY_COUNTS)]
     cohort = sorted(random.Random(seed + 30000).sample(eligible, min(cold_limit, len(eligible))))
     relevant = {u: {i for i, r in rows if r >= 4} for u, rows in query.items()}
@@ -97,6 +116,7 @@ def prepare_dataset(activities, vocab, seed, n_users, cold_limit):
 
 
 def dataset_manifest(data):
+    """Serialise the frozen split and RNG seeds so `--verify` can audit `per_user.jsonl` independently."""
     return {"data_seed": data["seed"], "split_seed": data["seed"], "quiz_seed": data["seed"],
             "random_baseline_seed": data["seed"] + 20000, "cold_selection_seed": data["seed"] + 30000,
             "ratings": data["ratings"], "train": data["train"], "query": data["query"], "quiz": data["quiz"],
@@ -105,6 +125,7 @@ def dataset_manifest(data):
 
 
 def bootstrap_interval(values, repetitions, seed, confidence=0.95):
+    """Compute a user-level percentile bootstrap confidence interval in memory-bounded batches of 500."""
     values = np.asarray(values, dtype=float)
     if not len(values):
         raise ValueError("No users available for the requested interval")
@@ -121,6 +142,7 @@ def bootstrap_interval(values, repetitions, seed, confidence=0.95):
 
 
 def user_result(recommended, relevant, rec):
+    """Evaluate all single-user top-`K` accuracy, diversity, and novelty metrics for one ranked list."""
     return {"precision@10": m.precision_at_k(recommended, relevant, K),
             "recall@10": m.recall_at_k(recommended, relevant, K),
             "ndcg@10": m.ndcg_at_k(recommended, relevant, K), "hit_rate@10": m.hit_rate_at_k(recommended, relevant, K),
@@ -129,6 +151,11 @@ def user_result(recommended, relevant, rec):
 
 
 def summarise_lists(lists, relevant, rec, repetitions, seed):
+    """Aggregate per-user rankings over the identical `relevant`-non-empty user population.
+
+    Users with zero held-out `rating >= 4` items are recorded with `included = False` and
+    excluded from both accuracy means and `catalogue_coverage` so populations match exactly.
+    """
     records = {}
     for u, ranked in lists.items():
         if len(ranked) != K or len(set(ranked)) != K:
@@ -149,6 +176,7 @@ def summarise_lists(lists, relevant, rec, repetitions, seed):
 
 
 def paired_comparison(left, right, repetitions, seed, confidence=0.95, measures=("precision@10", "ndcg@10")):
+    """Bootstrap within-user metric differences (`left - right`) across identical evaluated users."""
     users = sorted(u for u in left if left[u]["included"])
     if set(users) != {u for u in right if right[u]["included"]}:
         raise ValueError("Paired estimates require identical evaluated users")
@@ -157,12 +185,13 @@ def paired_comparison(left, right, repetitions, seed, confidence=0.95, measures=
 
 
 def paired_coverage(left, right, item_ids, repetitions, seed):
-    """Resample the same users in both arms and recompute each catalogue union."""
+    """Bootstrap paired catalogue-coverage differences by resampling the same user indices in both arms."""
     users = sorted(u for u in left if left[u]["included"])
     if not users or set(users) != {u for u in right if right[u]["included"]}:
         raise ValueError("Paired coverage requires identical non-empty user populations")
     ids = {item: index for index, item in enumerate(item_ids)}
 
+    # Bit-pack each user's recommended item mask so resampled catalogue unions reduce via fast bitwise OR.
     def user_masks(rows):
         masks = np.zeros((len(users), len(ids)), dtype=np.uint8)
         for index, uid in enumerate(users):
@@ -186,17 +215,20 @@ def paired_coverage(left, right, item_ids, repetitions, seed):
 
 
 def save_records(stream, records, **context):
+    """Append per-user audit rows to the `per_user.jsonl` stream tagged with `context` metadata."""
     for record in records.values():
         stream.write(json.dumps({**context, **record}, allow_nan=False) + "\n")
 
 
 def cold_training(data):
+    """Return background ratings excluding *all* cold-start cohort users so their hidden ratings never leak into CF."""
     heldout = set(data["cohort"])
     background = [(u, i, r) for u, i, r in data["ratings"] if u not in heldout]
     return background
 
 
 def cold_rank(rec, data, user, n, mode="hybrid"):
+    """Rank top-`K` items for cold-start `user` exposing only their first `n` support ratings + onboarding tags."""
     visible = dict(list(data["support"][user].items())[:n])
     if len(visible) != n or set(visible).intersection(i for i, _ in data["query"][user]):
         raise ValueError(f"Invalid cold-start support for user {user} at n={n}")
@@ -207,6 +239,7 @@ def cold_rank(rec, data, user, n, mode="hybrid"):
 
 
 def run_cold(data, activities, repetitions, stream):
+    """Evaluate cold-start Precision@10 curves as visible user history grows across `HISTORY_COUNTS`."""
     background = cold_training(data)
     rec = FreeHourRecommender(activities, background)
     methods = {"Popularity": "popular", "Content-based": "content", "Item-based CF": "cf",
@@ -227,12 +260,14 @@ def run_cold(data, activities, repetitions, stream):
         if n == 0 and any(per_method[HYBRID][u]["recommended"] != per_method[LEGACY][u]["recommended"]
                           for u in data["cohort"]):
             raise ValueError("Hybrids differ without rating evidence")
+        # Apply Bonferroni family-wise confidence (`1 - 0.05 / len(HISTORY_COUNTS)`) across the 6 history steps.
         cold["confidence_minus_global"].append({"visible_ratings": n, **paired_comparison(per_method[HYBRID], per_method[LEGACY],
             repetitions, data["seed"] + 50000, confidence=1 - 0.05 / len(HISTORY_COUNTS))})
     return cold
 
 
 def run_validation(data, activities, repetitions, stream):
+    """Sweep `cf_max_weight` across `CAPS` on dedicated validation seed 99, ranking by `ndcg@10`."""
     rec = FreeHourRecommender(activities, data["train"])
     candidates = []
     for cap in CAPS:
@@ -248,7 +283,7 @@ def run_validation(data, activities, repetitions, stream):
 
 
 def weight_diagnostics(rec, data):
-    """Measure weights over the same unseen candidate items and eligible users as the ranking table."""
+    """Summarise effective per-candidate CF blend weights across unseen items of evaluated users."""
     count = positive = 0
     total_weight = legacy_total = 0.0
     for uid, relevant in data["relevant"].items():
@@ -263,7 +298,7 @@ def weight_diagnostics(rec, data):
         count += len(available)
         positive += int(np.count_nonzero(weights))
         total_weight += float(weights.sum())
-        # Legacy assigns its global weight only where the CF prediction exists.
+        # Legacy baseline assigns uniform `alpha` wherever a finite CF prediction exists.
         legacy_total += legacy["alpha"] * int(np.isfinite(legacy["cf"][available]).sum())
     return {"user_item_pairs": count, "positive_weight_pairs": positive,
             "positive_weight_fraction": positive / count, "mean_effective_weight": total_weight / count,
@@ -272,6 +307,7 @@ def weight_diagnostics(rec, data):
 
 
 def run_main(data, activities, vocab, repetitions, stream):
+    """Run main ranking comparison, RMSE rating prediction, diversity sweep, and cold-start study for one seed."""
     rec = FreeHourRecommender(activities, data["train"])
     mf = MatrixFactorisation(factors=16, epochs=40, seed=42).fit(data["train"], rec.features.ids)
     lists = {name: {} for name in METHODS}
@@ -335,6 +371,7 @@ def run_main(data, activities, vocab, repetitions, stream):
 
 
 def chart_unavailable_reason():
+    """Return an explanation string if Python < 3.11 or Matplotlib is missing, else `None`."""
     if sys.version_info < (3, 11):
         return "Rendering the evaluation charts requires Python 3.11 or newer."
     if importlib.util.find_spec("matplotlib") is None:
@@ -343,6 +380,7 @@ def chart_unavailable_reason():
 
 
 def chart_outputs(result, chart_data, output):
+    """Render the four 300-DPI evaluation PNG figures (`algorithms`, `cold_start`, `diversity_tradeoff`, `dataset`)."""
     import matplotlib
     matplotlib.use("Agg")
     from matplotlib import pyplot as plt
@@ -412,7 +450,8 @@ def chart_outputs(result, chart_data, output):
 
 
 def publish_charts(result, chart_data, output):
-    # The caller supplies an unpublished directory. A render failure leaves the live run intact.
+    """Render PNG figures into staged `output` and record their SHA-256 digests in `result`."""
+    # Caller passes an unpublished staging folder so a rendering failure never corrupts the live run.
     chart_outputs(result, chart_data, output)
     result["charts"] = sorted(p.name for p in output.glob("*.png"))
     result["chart_environment"] = {"python": platform.python_version(),
@@ -422,19 +461,25 @@ def publish_charts(result, chart_data, output):
 
 
 def read_report(root):
+    """Load `root / 'metrics.json'` and resolve its immutable run directory."""
     with (root / "metrics.json").open(encoding="utf-8") as stream:
         report = json.load(stream)
     return report, artifact_directory(root, report)
 
 
 def verify_results(root):
-    """Check the same published snapshot throughout, even if another run completes."""
+    """Verify the currently published evaluation snapshot under `root`."""
     report, output = read_report(root)
     return verify_snapshot(report, output)
 
 
 def verify_snapshot(report, output):
-    """Audit saved lists against frozen splits and reproduce the reported main means."""
+    """Cryptographically and numerically audit an evaluation directory against its frozen splits.
+
+    Verifies source/artifact SHA-256 hashes, train/query/cold-support disjointness on every
+    `per_user.jsonl` recommendation list, per-user ranking metrics, main aggregate means,
+    catalogue coverage unions, and paired bootstrap difference point estimates.
+    """
     protocol = json.loads((output / "protocol.json").read_text(encoding="utf-8"))
     if protocol != report["protocol"] or protocol["source_sha256"] != source_hashes():
         raise ValueError("Evaluation sources or protocol differ from this run")
@@ -514,6 +559,7 @@ def verify_snapshot(report, output):
 
 
 def compute_run(output, pilot, chart_issue):
+    """Execute validation (seed 99), primary/replication seeds, and optional chart rendering into `output`."""
     started = time.perf_counter()
     n_users, cold_limit, repetitions = (60, 12, 200) if pilot else (300, 150, 10000)
     seeds = (2026,) if pilot else SEEDS
@@ -569,7 +615,7 @@ def compute_run(output, pilot, chart_issue):
 
 
 def promote_run(stage, complete):
-    """Allow short-lived Windows file handles to close before publishing."""
+    """Rename `stage` to `complete`, retrying brief Windows sharing-violation locks (`WinError 5/32/33`)."""
     for attempt in range(5):
         try:
             stage.rename(complete)
@@ -581,6 +627,7 @@ def promote_run(stage, complete):
 
 
 def publish_run(root, pilot=False, charts_only=False):
+    """Stage, self-verify, and atomically publish an immutable `run-<uuid>` evaluation snapshot."""
     chart_issue = chart_unavailable_reason()
     if charts_only and chart_issue:
         raise ValueError(chart_issue)
@@ -590,7 +637,7 @@ def publish_run(root, pilot=False, charts_only=False):
         if charts_only:
             result, previous = read_report(root)
             verify_snapshot(result, previous)
-            # Preserve recorded numeric evidence. PNGs and audit metadata are rebuilt together.
+            # Copy immutable numerical manifests verbatim and regenerate only PNG charts + hashes.
             for name in list(result["artifacts"]):
                 if name in result["charts"]:
                     del result["artifacts"][name]
@@ -608,7 +655,8 @@ def publish_run(root, pilot=False, charts_only=False):
         complete = root / run_name
         promote_run(stage, complete)
         try:
-            # This is the commit point. Readers that opened the previous manifest keep its directory.
+            # Atomic commit point: concurrent web readers either see the old `metrics.json`
+            # (whose `run-*` directory remains intact) or the complete new `run-*` directory.
             atomic_json(root / "metrics.json", result)
         except OSError:
             shutil.rmtree(complete)
@@ -617,6 +665,7 @@ def publish_run(root, pilot=False, charts_only=False):
 
 
 def main():
+    """CLI entry point (`python -m evaluation.evaluate`): run `--pilot`, full evaluation, `--charts-only`, or `--verify`."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pilot", action="store_true")
     actions = parser.add_mutually_exclusive_group()

@@ -1,15 +1,18 @@
-"""Response-time benchmark and load test for the FreeHour API.
+"""Response-time benchmark and concurrent HTTP load test for the FreeHour API.
 
-    python -m evaluation.benchmark                       (in-process, about 10 seconds)
+Usage:
+    python -m evaluation.benchmark                       (in-process WSGI timing, ~10 s)
     python -m evaluation.benchmark --url http://127.0.0.1:5000 --users 20 --seconds 30
 
-The in-process benchmark signs in to the demo account through Flask's test
-client and separately times warm recommendation reads, rating writes and the
-first read after each write. The inputs are randomised but valid
-situations, so it measures our own code without network noise. The load test
-sends recommendation requests from concurrent clients with separate cookies
-and the same demo account. Times are wall-clock milliseconds. Environment,
-raw latency samples and errors are written to evaluation/results/benchmark.json.
+Modes:
+- In-process (`in_process`): exercises Flask's test client against a temporary SQLite
+  database, separately recording warm `/api/recommendations` reads, `/api/ratings` writes,
+  and the first recommendation read after each write (which triggers lazy CF/popularity refit).
+- Concurrent HTTP (`load_test`): pre-authenticates `users` independent cookie jars against
+  `/api/demo`, then drives zero-think-time `/api/recommendations` requests for `seconds`.
+
+Environment metadata, SHA-256 source hashes, raw wall-clock millisecond samples, and summary
+percentiles are atomically published to `evaluation/results/benchmark.json`.
 """
 import argparse
 import hashlib
@@ -39,10 +42,11 @@ from freehour.catalogue import COMPANY, TIMES, WEATHER
 
 OUT = Path(__file__).parent / "results" / "benchmark.json"
 HEADERS = {"X-FreeHour": "1", "Content-Type": "application/json"}
-TARGET_MS = 200
+TARGET_MS = 200  # Project latency target (p95 response time under 200 ms)
 
 
 def random_context(rnd):
+    """Sample a valid situational `Context` payload using the supplied `random.Random` generator."""
     return {
         "minutes": rnd.choice([30, 60, 120, 180, 240]),
         "budget": rnd.choice([0, 30, 50, 100, 100000]),
@@ -54,6 +58,7 @@ def random_context(rnd):
 
 
 def summarise(times_ms):
+    """Compute request count, median, nearest-rank p95, and max latency (ms) from raw samples."""
     ordered = sorted(times_ms)
     if not ordered:
         return {"requests": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
@@ -66,6 +71,7 @@ def summarise(times_ms):
 
 
 def in_process(n=300, seed=42):
+    """Measure isolated application + SQLite latencies in-process via Flask's `test_client`."""
     rnd = random.Random(seed)
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(Path(tmp) / "bench.db")
@@ -85,6 +91,7 @@ def in_process(n=300, seed=42):
             raise RuntimeError(f"Catalogue returned HTTP {catalogue_response.status_code}")
         catalogue = catalogue_response.get_json()["activities"]
         activity_ids = [activity["id"] for activity in catalogue]
+        # Warm caches and Python imports before recording steady-state samples.
         for _ in range(10):
             timed_post("/api/recommendations", {"context": random_context(rnd)})
         warm_reads = [timed_post("/api/recommendations", {"context": random_context(rnd)}) for _ in range(n)]
@@ -92,7 +99,7 @@ def in_process(n=300, seed=42):
         for _ in range(n // 5):
             rating = {"activity_id": rnd.choice(activity_ids), "rating": rnd.randint(1, 5)}
             writes.append(timed_post("/api/ratings", rating))
-            # A new ratings revision is fitted lazily on the first model read.
+            # `Engine.snapshot()` refits `ItemCF` and popularity lazily on the first read after a write.
             first_reads.append(timed_post("/api/recommendations", {"context": random_context(rnd)}))
     samples = {"recommendation": warm_reads, "rating_write": writes, "first_read_after_rating": first_reads}
     return {"mode": "Flask test client", "timer": "perf_counter wall-clock milliseconds", "seed": seed,
@@ -101,6 +108,7 @@ def in_process(n=300, seed=42):
 
 
 def post_json(opener, url, payload, expected_field, expected_type):
+    """Send an HTTP POST with JSON `payload` and verify HTTP 200 plus expected top-level response shape."""
     request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=HEADERS, method="POST")
     with opener.open(request, timeout=10) as response:
         if response.status != 200:
@@ -111,6 +119,7 @@ def post_json(opener, url, payload, expected_field, expected_type):
 
 
 def error_label(phase, exc):
+    """Format a compact error category (`'<phase>: HTTP <code>'` or `'<phase>: <ExcType>'`)."""
     if isinstance(exc, HTTPError):
         exc.close()
         return f"{phase}: HTTP {exc.code}"
@@ -118,7 +127,7 @@ def error_label(phase, exc):
 
 
 def load_test(url, users=20, seconds=30, seed=7):
-    """Authenticate each client before starting the shared measurement window."""
+    """Drive concurrent HTTP recommendation traffic after pre-authenticating `users` client sessions."""
     if users < 1 or seconds <= 0:
         raise ValueError("users and seconds must be positive")
     parts = urlsplit(url)
@@ -127,6 +136,7 @@ def load_test(url, users=20, seconds=30, seed=7):
     failures = (OSError, HTTPException, ValueError)
 
     def authenticate(k):
+        # Complete PBKDF2/session setup outside the timed measurement window.
         try:
             opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
             post_json(opener, url + "/api/demo", {}, "user", dict)
@@ -173,9 +183,9 @@ def load_test(url, users=20, seconds=30, seed=7):
 
 
 def save_measurement(path, key, measured):
-    """Merge the two independent measurements only when their local source hashes agree."""
+    """Write `measured` under `key`, retaining the complementary phase only if `source_sha256` matches."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Read under the commit lock: another process may have just finished the other phase.
+    # Acquire the advisory lock before reading so concurrent `in_process` and `load_test` runs cannot clobber each other.
     with publication_lock(path.with_name("." + path.name + ".lock")):
         try:
             report = json.loads(path.read_text(encoding="utf-8"))
@@ -195,6 +205,7 @@ def save_measurement(path, key, measured):
 
 
 def main(argv=None):
+    """CLI entry point (`python -m evaluation.benchmark`): run benchmark, hash sources, and save report."""
     parser = argparse.ArgumentParser(description="Benchmark FreeHour response times")
     parser.add_argument("--url", help="base URL of a running FreeHour test server")
     parser.add_argument("--users", type=int, default=20)
@@ -205,6 +216,7 @@ def main(argv=None):
         if args.url:
             key = "load_test"
             measured = load_test(args.url.rstrip("/"), args.users, args.seconds)
+            # Refuse to overwrite a previous valid report when any HTTP error occurred or zero requests succeeded.
             if measured["errors"] or not measured["requests"]:
                 print(f"Load test failed: {measured['requests']} completed requests, "
                       f"{measured['errors']} errors {measured['error_counts']}. Report left unchanged.", file=sys.stderr)
@@ -217,8 +229,8 @@ def main(argv=None):
             "processor": platform.processor(), "packages": {p: importlib.metadata.version(p)
             for p in ("flask", "numpy", "scikit-learn")}}
         root = Path(__file__).resolve().parents[1]
-        # For an HTTP measurement these hashes identify this driver checkout.
-        # The operator must run the server from the same build to attribute timings to it.
+        # Record byte-level SHA-256 digests of this checkout's runtime and benchmark sources;
+        # for `--url` runs, ensure the target server is running the identical checkout.
         sources = [Path(__file__), root / "evaluation" / "artifacts.py", root / "run.py",
                    *sorted((root / "freehour").rglob("*.py")), *sorted((root / "freehour/data").glob("*"))]
         measured["source_sha256"] = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

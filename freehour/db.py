@@ -1,4 +1,12 @@
-"""SQLite schema, atomic catalogue import and deterministic rating queries."""
+"""SQLite schema management, versioned file verification, atomic seeding, and rating queries.
+
+Database invariants:
+- `PRAGMA user_version = 4` and `PRAGMA application_id = 'FHR1'` identify a v4 FreeHour file.
+- Legacy v3 files (which persisted feedback-adjusted tag weights rather than raw baselines)
+  and foreign SQLite files are inspected read-only first and rejected without mutation.
+- Triggers on `ratings` increment `rating_revision` so all worker threads detect model updates,
+  including ratings removed via `ON DELETE CASCADE` when an account is deleted.
+"""
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -79,6 +87,7 @@ CREATE TRIGGER IF NOT EXISTS ratings_delete AFTER DELETE ON ratings
 BEGIN UPDATE rating_revision SET revision = revision + 1; END;
 """
 
+# 32-bit SQLite `application_id` tag ("FHR1") distinguishing FreeHour files from other SQLite databases.
 APPLICATION_ID = int.from_bytes(b"FHR1", byteorder="big")
 CORE_TABLES = {"activities", "users", "user_tags", "ratings", "reactions", "sessions"}
 DEMO_USERNAME = "demo"
@@ -86,11 +95,17 @@ DEMO_PASSWORD = "freehour-demo"
 
 
 def now():
+    """Return the current UTC timestamp formatted to whole-second ISO-8601 precision."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def connect(path, *, existing=False):
-    """Only initialisation may create a database. Requests must reopen an existing file."""
+    """Open a SQLite connection with `Row` mapping and foreign-key enforcement enabled.
+
+    Only database initialisation (`existing=False`) may create a missing file;
+    runtime requests pass `existing=True` (`?mode=rw`) so a missing or unmounted
+    database raises `OperationalError` instead of silently creating a blank file.
+    """
     target = Path(path).absolute().as_uri() + "?mode=rw" if existing else path
     conn = sqlite3.connect(target, uri=existing)
     conn.row_factory = sqlite3.Row
@@ -99,11 +114,12 @@ def connect(path, *, existing=False):
 
 
 def init_db(path, synthetic_users=300):
-    """Create the schema and, on first run, load the catalogue and seed data."""
+    """Verify or create the v4 SQLite schema, seeding the catalogue and sample users on first run."""
     version = 0
     owner = 0
     if Path(path).exists():
-        # v3 stored already-adjusted tag weights. Inspect without opening a writer.
+        # Inspect header pragmas and schema objects in read-only mode (`?mode=ro`) first
+        # so incompatible v3 or non-FreeHour files are never touched by a writer lock.
         readonly = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
         try:
             readonly.execute("BEGIN")
@@ -114,8 +130,8 @@ def init_db(path, synthetic_users=300):
             tables = {name for name, kind in objects if kind == "table"}
         finally:
             readonly.close()
-        # Older FreeHour files have application_id 0. A version number by itself
-        # is shared with unrelated SQLite applications and cannot identify our database.
+        # Early v4 builds left `application_id` at 0; verify `CORE_TABLES` as well because
+        # `user_version = 4` alone could belong to an unrelated SQLite application.
         if owner not in (0, APPLICATION_ID) or (version == 4 and not CORE_TABLES.issubset(tables)):
             raise ValueError("Cannot identify a complete FreeHour database. The file was left unchanged. "
                              "Check its location or restore a verified FreeHour backup.")
@@ -127,11 +143,13 @@ def init_db(path, synthetic_users=300):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = connect(path)
     try:
-        # Publish the schema and its version together. Keep an empty, valid schema if
-        # seeding fails, then serialize initial imports across simultaneous launches.
+        # Step 1: Commit schema DDL and header pragmas atomically so an interrupted seed
+        # still leaves a valid empty v4 database rather than an unversioned partial schema.
         set_version = "PRAGMA user_version = 4;" if version == 0 else ""
         set_owner = f"PRAGMA application_id = {APPLICATION_ID};" if owner == 0 else ""
         conn.executescript(f"BEGIN IMMEDIATE;\n{SCHEMA}\n{set_version}\n{set_owner}\nCOMMIT;")
+        # Step 2: Acquire a serialized writer lock before checking `activities` so concurrent
+        # first-time worker startups seed the catalogue and synthetic users at most once.
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             if conn.execute("SELECT COUNT(*) FROM activities").fetchone()[0] == 0:
@@ -141,6 +159,7 @@ def init_db(path, synthetic_users=300):
 
 
 def _seed(conn, synthetic_users):
+    """Validate and import the CSV catalogue, simulated persona users, and shared demo account."""
     activities = load_activities()
     vocab = load_vocabulary()
     problems = validate(activities, vocab)
@@ -164,7 +183,7 @@ def _seed(conn, synthetic_users):
 
 
 def _create_demo_user(conn):
-    """Seed public sample history against the activities available in this catalogue."""
+    """Create the shared `demo` account, filtering sample ratings/reactions to present catalogue IDs."""
     digest, salt = auth.hash_password(DEMO_PASSWORD)
     prefs = {"energy": 2, "setting": "any", "budget": "medium"}
     cur = conn.execute(
@@ -176,6 +195,7 @@ def _create_demo_user(conn):
     conn.executemany("INSERT INTO user_tags VALUES (?, ?, ?, 'quiz')",
                      [(uid, t, w) for t, w in tags.items()])
     available = {row[0] for row in conn.execute("SELECT id FROM activities")}
+    # Seeded demo ratings are marked `synthetic` so `/api/insights` never counts them as real user data.
     ratings = {1: 5, 41: 5, 2: 5, 61: 4, 79: 4, 80: 4, 97: 2, 29: 2}
     conn.executemany("INSERT INTO ratings VALUES (?, ?, ?, 'synthetic', ?)",
                      [(uid, a, r, now()) for a, r in ratings.items() if a in available])
@@ -185,9 +205,11 @@ def _create_demo_user(conn):
 
 
 def all_activities(conn):
+    """Return all catalogue activities ordered deterministically by `id`."""
     return [json.loads(r["data"]) for r in conn.execute("SELECT data FROM activities ORDER BY id")]
 
 
 def all_ratings(conn):
+    """Return all `(user_id, activity_id, rating)` tuples in deterministic order for model fitting."""
     return [(r["user_id"], r["activity_id"], r["rating"])
             for r in conn.execute("SELECT user_id, activity_id, rating FROM ratings ORDER BY user_id, activity_id")]

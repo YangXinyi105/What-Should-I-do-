@@ -1,14 +1,18 @@
-"""The FreeHour hybrid recommender.
+"""Confidence-weighted hybrid recommendation pipeline, MMR diversification, and explanations.
 
-Pipeline for one request (see docs/ALGORITHM.md for the maths):
-  1. context pre-filter  - keep activities that fit time, budget, weather ...
-  2. relevance           - confidence-weighted hybrid with one weight per candidate:
-                           rel = 0.9 * [a_i*CF + (1-a_i)*CB] + 0.1 * POP
-                           a_i = 0.3 * n/(n+8) * strength_i * coverage_i
-  3. context re-weight   - final = rel * (0.75 + 0.25 * soft_context_score)
-  4. diversity           - Maximal Marginal Relevance (Carbonell and Goldstein, 1998);
-                           the "surprise me" slider controls the trade-off.
-  5. explanations        - every card says *why* it was chosen (Tintarev and Masthoff, 2007).
+End-to-end online pipeline for one recommendation request (see `docs/ALGORITHM.md`):
+  1. Contextual pre-filter : retain available activities fitting budget, weather, time, etc.,
+                             progressively relaxing only soft rules if fewer than `n` match.
+  2. Candidate relevance   : blend content-based (`CB`), item-based collaborative (`CF`),
+                             and interest-aware popularity (`POP`) with a per-candidate weight:
+                               rel_i = 0.9 * [w_i * CF_i + (1 - w_i) * CB_i] + 0.1 * POP_i
+                               w_i   = 0.3 * (n / (n + 8)) * strength_i * coverage_i
+  3. Contextual re-weight  : `final_i = rel_i * (0.75 + 0.25 * soft_context_score_i)`
+  4. List diversification  : greedy Maximal Marginal Relevance (Carbonell and Goldstein, 1998)
+                             controlled by `ctx.adventurous`, plus an optional category-exploration
+                             slot when `adventurous >= 0.5`.
+  5. Transparent reasons   : attach plain-language explanations and component score breakdowns
+                             to every recommended card (Tintarev and Masthoff, 2007).
 """
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -20,17 +24,17 @@ from . import context as ctx_rules
 from .collaborative import ItemCF
 from .features import ItemFeatures
 
-# The deployed cap stays fixed while evaluation audits alternatives on held-out users.
-CF_MAX_WEIGHT = 0.3
-CF_HALF_POINT = 8
-POP_WEIGHT = 0.1
-POP_PRIOR = 10            # strength of the Bayesian average used for popularity
-MIN_RATINGS_TO_QUOTE = 5  # only quote an average rating once it means something
-GOOD_AVERAGE = 3.5        # ...and only when it is actually a reason to go
+# Hyperparameters frozen for live deployment; validation sweeps override `cf_max_weight` per instance.
+CF_MAX_WEIGHT = 0.3       # Upper bound on collaborative share inside the 90% personalised blend
+CF_HALF_POINT = 8         # Interaction count `n` at which history confidence `n / (n + 8)` reaches 0.5
+POP_WEIGHT = 0.1          # Share of overall relevance reserved for the popularity prior
+POP_PRIOR = 10            # Pseudo-count strength toward the global mean in Bayesian popularity
+MIN_RATINGS_TO_QUOTE = 5  # Minimum rating count required before quoting an activity's average stars
+GOOD_AVERAGE = 3.5        # Minimum star average worth surfacing as a positive recommendation reason
 
 
 def _minmax(values):
-    """Scale to 0..1, ignoring NaN; a flat vector becomes all 0.5."""
+    """Rescale finite entries of `values` linearly to `[0, 1]`, preserving `NaN`s (flat -> `0.5`)."""
     out = np.full(values.shape, np.nan)
     ok = ~np.isnan(values)
     if not ok.any():
@@ -42,14 +46,16 @@ def _minmax(values):
 
 @dataclass
 class UserProfile:
-    tag_weights: dict = field(default_factory=dict)   # tag -> weight (0..1)
-    ratings: dict = field(default_factory=dict)       # activity id -> explicit 1..5
-    feedback: dict = field(default_factory=dict)      # activity id -> like/dislike/save
-    prefs: dict = field(default_factory=dict)         # energy, setting, budget
+    """In-memory snapshot of a user's preference signals passed to `FreeHourRecommender`."""
+
+    tag_weights: dict = field(default_factory=dict)   # tag_id -> effective weight in [0, 1]
+    ratings: dict = field(default_factory=dict)       # activity_id -> explicit integer 1..5
+    feedback: dict = field(default_factory=dict)      # activity_id -> 'like' | 'dislike' | 'save'
+    prefs: dict = field(default_factory=dict)         # onboarding preferences: energy, setting, budget
     personalised: bool = True
 
     def combined_ratings(self):
-        """Explicit ratings plus implicit feedback mapped onto the rating scale."""
+        """Merge implicit feedback pseudo-ratings with explicit 1..5 ratings (explicit wins on overlap)."""
         merged = {aid: content.IMPLICIT_RATING[action]
                   for aid, action in self.feedback.items() if action in content.IMPLICIT_RATING}
         merged.update(self.ratings)
@@ -57,7 +63,9 @@ class UserProfile:
 
 
 class FreeHourRecommender:
-    # The validation audit can change this cap on a separate fitted instance.
+    """Adaptive hybrid recommender combining TF-IDF content, item-based CF, popularity, and context."""
+
+    # Instance-overridable CF cap used during offline validation audits (`evaluation/evaluate.py`).
     cf_max_weight = CF_MAX_WEIGHT
 
     def __init__(self, activities, ratings, category_labels=None, neighbours=30):
@@ -68,9 +76,9 @@ class FreeHourRecommender:
         self.neighbours = neighbours
         self.update_ratings(ratings)
 
-    # ------------------------------------------------------------------ data
+    # ------------------------------------------------------------------ model fitting & popularity priors
     def update_ratings(self, ratings):
-        """(Re)learn item similarities and popularity from (user, item, rating) rows."""
+        """Fit `ItemCF` similarities, Bayesian popularity scores, and novelty interaction shares."""
         ratings = list(ratings)
         ids = self.features.ids
         self.cf = ItemCF(neighbours=self.neighbours).fit(ratings, ids)
@@ -81,14 +89,17 @@ class FreeHourRecommender:
         mean = self.cf.global_mean
         self.rating_count = np.array([counts[i] for i in ids])
         self.average_rating = np.array([sums[i] / counts[i] if counts[i] else np.nan for i in ids])
+        # Bayesian average pulls scarcely rated activities toward `global_mean` before min-max scaling.
         bayes = np.array([(POP_PRIOR * mean + sums[i]) / (POP_PRIOR + counts[i]) for i in ids])
         self.popularity_rating = bayes
         self.popularity = _minmax(bayes)
         total = self.rating_count.sum()
-        self.interaction_share = (self.rating_count + 1) / (total + len(ids))  # for novelty
+        # Add-one Laplace smoothing guarantees positive probabilities for `-log2(p)` novelty.
+        self.interaction_share = (self.rating_count + 1) / (total + len(ids))
 
-    # --------------------------------------------------------------- scoring
+    # --------------------------------------------------------------- candidate relevance scoring
     def _interest_popularity(self, tag_weights, combined, confidence):
+        """Blend global popularity toward items frequently co-liked alongside the user's interests."""
         if not combined:
             return self.popularity
         interest = np.array([
@@ -108,10 +119,14 @@ class FreeHourRecommender:
         return np.where(supported, self.popularity + confidence * (local - self.popularity), self.popularity)
 
     def score_all(self, user, mode="hybrid"):
-        """Relevance of every activity for this user (array aligned with features.ids).
+        """Compute `[0, 1]` relevance scores for every item (aligned with `self.features.ids`) and diagnostics.
 
-        The default hybrid uses candidate-specific evidence. Legacy hybrid and
-        single-component modes serve as comparisons under the same evaluation split.
+        Supported `mode` values:
+        - `'hybrid'`        : deployed candidate-confidence-weighted hybrid + interest-aware popularity.
+        - `'legacy_hybrid'` : historical global-alpha hybrid + aggregate popularity (offline ablation baseline).
+        - `'content'`       : pure content-based cosine similarity.
+        - `'cf'`            : standalone item-based CF with Bayesian popularity fallback for unpredicted items.
+        - `'popular'`       : non-personalised Bayesian popularity (also used whenever `not user.personalised`).
         """
         if mode == "popular" or not user.personalised:
             return self.popularity.copy(), {
@@ -131,14 +146,14 @@ class FreeHourRecommender:
         if mode == "content":
             rel = cb
         elif mode == "cf":
-            # Missing neighbours supply no rating evidence. Fill on the original
-            # 1–5 scale so a cold profile gets a popularity ranking.
+            # Substitute Bayesian 1..5 popularity *before* min-max scaling so cold profiles
+            # degrade smoothly to popularity order without distorting relative rating gaps.
             rel = _minmax(np.where(np.isnan(predicted), self.popularity_rating, predicted))
         elif mode in ("hybrid", "legacy_hybrid"):
             data_confidence = n_signals / (n_signals + CF_HALF_POINT)
             popularity = self.popularity
             if mode == "legacy_hybrid":
-                # Reproduce the previous, uniform weight wherever a CF estimate exists.
+                # Baseline comparison: apply one uniform weight wherever a finite CF prediction exists.
                 alpha = min(CF_MAX_WEIGHT, data_confidence)
                 weights = np.where(np.isnan(cf), 0.0, alpha)
             else:
@@ -148,7 +163,7 @@ class FreeHourRecommender:
                 weights = np.where(np.isnan(cf), 0.0, alpha * evidence["neighbour_confidence"])
                 info.update(evidence)
             info.update(alpha=alpha, data_confidence=data_confidence, cf_weight=weights)
-            # Replace a missing estimate before multiplication: 0 * NaN is still NaN.
+            # Substitute `cb` for `NaN` *before* multiplying (`0.0 * NaN` evaluates to `NaN` in IEEE-754).
             blended = weights * np.where(np.isnan(cf), cb, cf) + (1 - weights) * cb
             info["popularity"] = popularity
             rel = (1 - POP_WEIGHT) * blended + POP_WEIGHT * popularity
@@ -157,7 +172,7 @@ class FreeHourRecommender:
         return rel, {**info, "cb": cb, "cf": cf}
 
     def rank_all(self, user, exclude=(), mode="hybrid", k=None, diversity=0.0):
-        """Activity ids ordered by relevance with no context (used for evaluation)."""
+        """Return up to `k` non-excluded activity IDs ranked without situational filters (offline evaluation)."""
         rel, _ = self.score_all(user, mode)
         excluded = set(exclude)
         pos = [k_ for k_, aid in enumerate(self.features.ids) if aid not in excluded]
@@ -168,24 +183,27 @@ class FreeHourRecommender:
         if diversity > 0:
             chosen = self._mmr(pos, rel[pos], 1.0 - diversity, k)
             return [self.features.ids[pos[c]] for c in chosen]
+        # Round to 12 decimals and break ties by ascending `id` for cross-platform determinism.
         order = sorted(pos, key=lambda p: (-round(float(rel[p]), 12), self.features.ids[p]))[:k]
         return [self.features.ids[p] for p in order]
 
-    # -------------------------------------------------------- recommendation
+    # -------------------------------------------------------- online contextual recommendation
     def recommend(self, user, ctx, n=6, exclude=()):
+        """Run the full contextual filtering, hybrid scoring, MMR diversification, and explanation pipeline."""
         if not user.personalised:
             user = UserProfile(personalised=False)
         disliked = {aid for aid, action in user.feedback.items() if action == "dislike"}
         blocked = set(exclude) | disliked
         if not ctx.include_done:
-            blocked |= set(user.ratings)          # suggest something new by default
-        # Count only activities the user can still see when relaxing the context.
+            blocked |= set(user.ratings)          # Hide already-rated activities unless the user opts in
+        # Filter blocked IDs *before* `ctx_rules.candidates` so progressive relaxation triggers
+        # whenever the user has fewer than `n` unseen, non-disliked matches left.
         available = [a for a in self.activities if a["id"] not in blocked]
         pool, relaxed = ctx_rules.candidates(available, ctx, min_results=n)
         rel, info = self.score_all(user)
         result = {
             "mode": info["mode"],
-            "alpha": info["alpha"],  # user-level ceiling before candidate evidence is applied
+            "alpha": info["alpha"],  # User-level CF ceiling `cf_max_weight * n / (n + 8)` prior to neighbour support
             "relaxed": [ctx_rules.RELAX_LABELS[r] for r in relaxed],
             "candidates": len(pool),
             "items": [],
@@ -199,6 +217,8 @@ class FreeHourRecommender:
         diversity_lambda = 1.0 - 0.6 * ctx.adventurous
         chosen = self._mmr(pos, final, diversity_lambda, n)
 
+        # When the "Surprise me" slider is at least halfway (`>= 0.5`), reserve the final card
+        # for a high-fit activity from the category the user has interacted with least.
         exploration_pick = None
         if chosen and info["mode"] == "personalised" and ctx.adventurous >= 0.5 and len(pool) > n:
             exploration_pick = self._exploration_pick(pool, soft, chosen, user)
@@ -231,7 +251,7 @@ class FreeHourRecommender:
         return result
 
     def _mmr(self, pos, scores, lam, n):
-        """Greedy MMR: lam*relevance - (1-lam)*max similarity to what is already chosen."""
+        """Select up to `n` pool indices greedily maximising `lam * relevance - (1 - lam) * max_sim`."""
         if not pos or n <= 0:
             return []
         relevance = scores / max(float(np.max(scores)), 1e-9)
@@ -244,13 +264,13 @@ class FreeHourRecommender:
             best = int(np.argmax(np.where(remaining, scores, -np.inf)))
             chosen.append(best)
             remaining[best] = False
-            # MMR needs only the closest selected neighbour, retained across rounds.
+            # Update running element-wise maximum similarity to the selected set in O(|pos|) per round.
             np.maximum(max_similarity, self.features.similarity[candidates, pos[best]], out=max_similarity)
             scores = lam * relevance - (1 - lam) * max_similarity
         return chosen
 
     def _exploration_pick(self, pool, soft, chosen, user):
-        """One card from the category this user has explored least (anti filter bubble)."""
+        """Pick an unchosen pool index from the user's least-explored category (anti-filter-bubble slot)."""
         known = defaultdict(int)
         for aid in set(user.ratings) | set(user.feedback):
             if aid in self.by_id:
@@ -265,6 +285,7 @@ class FreeHourRecommender:
         return max(options, key=lambda c: self.popularity[self.features.index[pool[c]["id"]]] * soft[c])
 
     def _reasons(self, a, user, ctx, combined, info, exploration):
+        """Assemble ordered explanation bullets combining taste, CF provenance, ratings, and context."""
         out = []
         k = self.features.index[a["id"]]
         if info["mode"] == "popular":
