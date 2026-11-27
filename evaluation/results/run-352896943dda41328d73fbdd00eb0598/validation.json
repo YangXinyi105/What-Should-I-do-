@@ -1,0 +1,209 @@
+{
+  "data_seed": 99,
+  "selection_metric": "ndcg@10",
+  "tie_break": "lower cap",
+  "deployed_cap": 0.3,
+  "ordered_caps": [
+    0.7,
+    0.2,
+    0.1,
+    0.5,
+    0.3,
+    0.0
+  ],
+  "best_validation_cap": 0.7,
+  "candidates": [
+    {
+      "cap": 0.0,
+      "precision@10": 0.08634686,
+      "recall@10": 0.21678527,
+      "ndcg@10": 0.15733905,
+      "hit_rate@10": 0.57933579,
+      "diversity": 0.83036214,
+      "novelty": 7.68354899,
+      "coverage": 1.0,
+      "evaluated_users": 271,
+      "excluded_users": 7,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08634686346863468,
+          "low": 0.07564575645756458,
+          "high": 0.09778597785977858,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        },
+        "ndcg@10": {
+          "mean": 0.15733905288805605,
+          "low": 0.13675170899077332,
+          "high": 0.1789172096666685,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        }
+      }
+    },
+    {
+      "cap": 0.1,
+      "precision@10": 0.08671587,
+      "recall@10": 0.21770778,
+      "ndcg@10": 0.15781588,
+      "hit_rate@10": 0.57933579,
+      "diversity": 0.83035289,
+      "novelty": 7.68194215,
+      "coverage": 1.0,
+      "evaluated_users": 271,
+      "excluded_users": 7,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08671586715867159,
+          "low": 0.07601476014760149,
+          "high": 0.09815498154981549,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        },
+        "ndcg@10": {
+          "mean": 0.1578158814659821,
+          "low": 0.1370858223855896,
+          "high": 0.17950129743716814,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        }
+      }
+    },
+    {
+      "cap": 0.2,
+      "precision@10": 0.08708487,
+      "recall@10": 0.21832279,
+      "ndcg@10": 0.15812263,
+      "hit_rate@10": 0.57933579,
+      "diversity": 0.83024164,
+      "novelty": 7.67896169,
+      "coverage": 1.0,
+      "evaluated_users": 271,
+      "excluded_users": 7,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08708487084870849,
+          "low": 0.07638376383763835,
+          "high": 0.0985239852398524,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        },
+        "ndcg@10": {
+          "mean": 0.15812262934563853,
+          "low": 0.13747123576683523,
+          "high": 0.17983576982789057,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        }
+      }
+    },
+    {
+      "cap": 0.3,
+      "precision@10": 0.08708487,
+      "recall@10": 0.21832279,
+      "ndcg@10": 0.15756579,
+      "hit_rate@10": 0.57933579,
+      "diversity": 0.83021794,
+      "novelty": 7.67755709,
+      "coverage": 1.0,
+      "evaluated_users": 271,
+      "excluded_users": 7,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08708487084870849,
+          "low": 0.07638376383763835,
+          "high": 0.0985239852398524,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        },
+        "ndcg@10": {
+          "mean": 0.15756578617779546,
+          "low": 0.13691392581323025,
+          "high": 0.17912877165871818,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        }
+      }
+    },
+    {
+      "cap": 0.5,
+      "precision@10": 0.08708487,
+      "recall@10": 0.21832279,
+      "ndcg@10": 0.1576984,
+      "hit_rate@10": 0.57933579,
+      "diversity": 0.83034051,
+      "novelty": 7.6768961,
+      "coverage": 1.0,
+      "evaluated_users": 271,
+      "excluded_users": 7,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08708487084870849,
+          "low": 0.07638376383763835,
+          "high": 0.0985239852398524,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        },
+        "ndcg@10": {
+          "mean": 0.1576983950397757,
+          "low": 0.13711962335872455,
+          "high": 0.17931419558116368,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        }
+      }
+    },
+    {
+      "cap": 0.7,
+      "precision@10": 0.08708487,
+      "recall@10": 0.21832279,
+      "ndcg@10": 0.15858814,
+      "hit_rate@10": 0.57933579,
+      "diversity": 0.83032053,
+      "novelty": 7.67570416,
+      "coverage": 1.0,
+      "evaluated_users": 271,
+      "excluded_users": 7,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08708487084870849,
+          "low": 0.07638376383763835,
+          "high": 0.0985239852398524,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        },
+        "ndcg@10": {
+          "mean": 0.15858814284746153,
+          "low": 0.13791437381371607,
+          "high": 0.1803642520076112,
+          "confidence": 0.95,
+          "n_users": 271,
+          "resamples": 10000,
+          "seed": 40099
+        }
+      }
+    }
+  ]
+}

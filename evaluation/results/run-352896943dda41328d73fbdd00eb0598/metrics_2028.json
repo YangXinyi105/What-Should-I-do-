@@ -1,0 +1,1038 @@
+{
+  "seed": 2028,
+  "data": {
+    "activities": 180,
+    "users": 300,
+    "ratings": 8675,
+    "train_ratings": 6692,
+    "test_ratings": 1983,
+    "test_users": 270,
+    "evaluated_users": 269,
+    "excluded_users": 1,
+    "actual_holdout_fraction": 0.22858789625360232,
+    "density": 0.16064814814814815,
+    "mean_rating": 3.5030547550432276
+  },
+  "algorithms": [
+    {
+      "name": "Random",
+      "precision@10": 0.02862454,
+      "recall@10": 0.07165428,
+      "ndcg@10": 0.04930429,
+      "hit_rate@10": 0.26765799,
+      "diversity": 0.92314596,
+      "novelty": 7.76978749,
+      "coverage": 1.0,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.02862453531598513,
+          "low": 0.023048327137546464,
+          "high": 0.03457249070631971,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.049304294978415035,
+          "low": 0.03812645478521822,
+          "high": 0.06144376721272024,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Popularity",
+      "precision@10": 0.05055762,
+      "recall@10": 0.12844751,
+      "ndcg@10": 0.10209037,
+      "hit_rate@10": 0.42750929,
+      "diversity": 0.92958571,
+      "novelty": 7.48409577,
+      "coverage": 0.09444444,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.05055762081784387,
+          "low": 0.04312267657992565,
+          "high": 0.05836431226765799,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.10209037490494365,
+          "low": 0.08469632974201775,
+          "high": 0.12081813589580001,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Content-based",
+      "precision@10": 0.08884758,
+      "recall@10": 0.20906355,
+      "ndcg@10": 0.15731734,
+      "hit_rate@10": 0.58736059,
+      "diversity": 0.8300835,
+      "novelty": 7.72017649,
+      "coverage": 0.98888889,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08884758364312269,
+          "low": 0.07769516728624536,
+          "high": 0.1,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.15731733894191974,
+          "low": 0.13648196672912874,
+          "high": 0.17838613741418474,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Item-based CF",
+      "precision@10": 0.05836431,
+      "recall@10": 0.13952912,
+      "ndcg@10": 0.09778197,
+      "hit_rate@10": 0.42379182,
+      "diversity": 0.90536105,
+      "novelty": 7.61043775,
+      "coverage": 1.0,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.05836431226765798,
+          "low": 0.04907063197026022,
+          "high": 0.06802973977695166,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.09778196524880291,
+          "low": 0.08094041266985713,
+          "high": 0.11558000598395286,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Matrix factorisation",
+      "precision@10": 0.06431227,
+      "recall@10": 0.16543193,
+      "ndcg@10": 0.11884394,
+      "hit_rate@10": 0.50557621,
+      "diversity": 0.90512001,
+      "novelty": 7.52502193,
+      "coverage": 0.77777778,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.06431226765799256,
+          "low": 0.055762081784386616,
+          "high": 0.07323420074349442,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.11884394138121225,
+          "low": 0.10079094383728031,
+          "high": 0.13783386997764638,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Hybrid (global baseline)",
+      "precision@10": 0.09553903,
+      "recall@10": 0.2283413,
+      "ndcg@10": 0.17059862,
+      "hit_rate@10": 0.59851301,
+      "diversity": 0.83676006,
+      "novelty": 7.65012941,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09553903345724908,
+          "low": 0.08401486988847584,
+          "high": 0.10780669144981411,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.17059862330360245,
+          "low": 0.14866795857736373,
+          "high": 0.19239335403962554,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Hybrid (FreeHour)",
+      "precision@10": 0.09516729,
+      "recall@10": 0.22539388,
+      "ndcg@10": 0.16669308,
+      "hit_rate@10": 0.62453532,
+      "diversity": 0.83082978,
+      "novelty": 7.63519,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09516728624535317,
+          "low": 0.08438661710037175,
+          "high": 0.10631970260223049,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.16669307741710945,
+          "low": 0.14625977326221531,
+          "high": 0.1874661321671481,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "name": "Hybrid + diversity",
+      "precision@10": 0.09330855,
+      "recall@10": 0.22083997,
+      "ndcg@10": 0.16422345,
+      "hit_rate@10": 0.61710037,
+      "diversity": 0.83853525,
+      "novelty": 7.63098011,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09330855018587361,
+          "low": 0.08252788104089219,
+          "high": 0.10446096654275093,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.1642234491631582,
+          "low": 0.14365825837749077,
+          "high": 0.1847778011298663,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    }
+  ],
+  "rmse": {
+    "Global mean": 1.23853539,
+    "Item mean": 1.12923742,
+    "Item-based CF": 1.1628247,
+    "Matrix factorisation": 1.09525908
+  },
+  "weight_diagnostics": {
+    "user_item_pairs": 42136,
+    "positive_weight_pairs": 40498,
+    "positive_weight_fraction": 0.9611258781089804,
+    "mean_effective_weight": 0.00823407958498069,
+    "mean_positive_weight": 0.008567118805687847,
+    "legacy_mean_effective_weight": 0.2951514144674387
+  },
+  "uncertainty": {
+    "confidence_minus_global": {
+      "precision@10": {
+        "mean": -0.0003717472118959103,
+        "low": -0.005576208178438661,
+        "high": 0.004832713754646841,
+        "confidence": 0.95,
+        "n_users": 269,
+        "resamples": 10000,
+        "seed": 42028
+      },
+      "ndcg@10": {
+        "mean": -0.0039055458864930143,
+        "low": -0.013607173605034252,
+        "high": 0.005771198530996026,
+        "confidence": 0.95,
+        "n_users": 269,
+        "resamples": 10000,
+        "seed": 42028
+      },
+      "diversity": {
+        "mean": -0.0059302747911989286,
+        "low": -0.007963953029076293,
+        "high": -0.00393546072202012,
+        "confidence": 0.95,
+        "n_users": 269,
+        "resamples": 10000,
+        "seed": 42028
+      },
+      "coverage": {
+        "mean": 0.0,
+        "low": -0.005555555555555556,
+        "high": 0.027777777777777776,
+        "confidence": 0.95,
+        "n_users": 269,
+        "resamples": 10000,
+        "seed": 42028
+      }
+    },
+    "hybrid_minus_content": {
+      "precision@10": {
+        "mean": 0.006319702602230484,
+        "low": 0.002230483271375466,
+        "high": 0.010408921933085503,
+        "confidence": 0.95,
+        "n_users": 269,
+        "resamples": 10000,
+        "seed": 42028
+      },
+      "ndcg@10": {
+        "mean": 0.009375738475189738,
+        "low": 0.003951137075828401,
+        "high": 0.014783234343270788,
+        "confidence": 0.95,
+        "n_users": 269,
+        "resamples": 10000,
+        "seed": 42028
+      }
+    }
+  },
+  "cold_start": {
+    "ratings": [
+      0,
+      1,
+      3,
+      5,
+      10,
+      20
+    ],
+    "Popularity": [
+      0.04933333,
+      0.04933333,
+      0.04933333,
+      0.04933333,
+      0.05,
+      0.054
+    ],
+    "Content-based": [
+      0.07866667,
+      0.07533333,
+      0.078,
+      0.08666667,
+      0.08733333,
+      0.09733333
+    ],
+    "Item-based CF": [
+      0.04933333,
+      0.04266667,
+      0.03866667,
+      0.03733333,
+      0.04133333,
+      0.052
+    ],
+    "Hybrid (global baseline)": [
+      0.07666667,
+      0.07466667,
+      0.07466667,
+      0.078,
+      0.08933333,
+      0.102
+    ],
+    "Hybrid (FreeHour)": [
+      0.07666667,
+      0.07666667,
+      0.08333333,
+      0.09066667,
+      0.09266667,
+      0.10866667
+    ],
+    "cohort_users": 150,
+    "evaluated_users": 150,
+    "background_users": 150,
+    "background_ratings": 3288,
+    "confidence_intervals": {
+      "Popularity": [
+        {
+          "mean": 0.04933333333333333,
+          "low": 0.04,
+          "high": 0.05933333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.04933333333333333,
+          "low": 0.04,
+          "high": 0.05933333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.04933333333333333,
+          "low": 0.04,
+          "high": 0.05933333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.04933333333333333,
+          "low": 0.04,
+          "high": 0.05933333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.05,
+          "low": 0.04000000000000001,
+          "high": 0.06,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.054,
+          "low": 0.044000000000000004,
+          "high": 0.064,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      ],
+      "Content-based": [
+        {
+          "mean": 0.07866666666666666,
+          "low": 0.06533333333333333,
+          "high": 0.09266666666666666,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.07533333333333334,
+          "low": 0.062000000000000006,
+          "high": 0.08933333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.078,
+          "low": 0.06466666666666666,
+          "high": 0.09133333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.08666666666666666,
+          "low": 0.07266666666666667,
+          "high": 0.10066666666666665,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.08733333333333332,
+          "low": 0.074,
+          "high": 0.10066666666666665,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.09733333333333331,
+          "low": 0.08333333333333333,
+          "high": 0.11133333333333333,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      ],
+      "Item-based CF": [
+        {
+          "mean": 0.04933333333333333,
+          "low": 0.04,
+          "high": 0.05933333333333332,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.04266666666666667,
+          "low": 0.03333333333333333,
+          "high": 0.052000000000000005,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.03866666666666667,
+          "low": 0.02866666666666667,
+          "high": 0.049333333333333326,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.03733333333333333,
+          "low": 0.028,
+          "high": 0.047999999999999994,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.04133333333333334,
+          "low": 0.03133333333333334,
+          "high": 0.051333333333333335,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.05199999999999999,
+          "low": 0.04133333333333333,
+          "high": 0.06266666666666666,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      ],
+      "Hybrid (global baseline)": [
+        {
+          "mean": 0.07666666666666666,
+          "low": 0.06333333333333334,
+          "high": 0.09066666666666666,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.07466666666666666,
+          "low": 0.06133333333333333,
+          "high": 0.088,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.07466666666666667,
+          "low": 0.06133333333333333,
+          "high": 0.08866666666666667,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.078,
+          "low": 0.064,
+          "high": 0.092,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.08933333333333333,
+          "low": 0.07533333333333332,
+          "high": 0.10333333333333333,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.10200000000000001,
+          "low": 0.08666666666666667,
+          "high": 0.118,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      ],
+      "Hybrid (FreeHour)": [
+        {
+          "mean": 0.07666666666666666,
+          "low": 0.06333333333333334,
+          "high": 0.09066666666666666,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.07666666666666666,
+          "low": 0.06333333333333334,
+          "high": 0.09066666666666666,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.08333333333333331,
+          "low": 0.07,
+          "high": 0.09666666666666666,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.09066666666666666,
+          "low": 0.07666666666666666,
+          "high": 0.10466666666666667,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.09266666666666667,
+          "low": 0.07933333333333333,
+          "high": 0.106,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        {
+          "mean": 0.10866666666666665,
+          "low": 0.094,
+          "high": 0.12333333333333334,
+          "confidence": 0.95,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      ]
+    },
+    "confidence_minus_global": [
+      {
+        "visible_ratings": 0,
+        "precision@10": {
+          "mean": 0.0,
+          "low": 0.0,
+          "high": 0.0,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        },
+        "ndcg@10": {
+          "mean": 0.0,
+          "low": 0.0,
+          "high": 0.0,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        }
+      },
+      {
+        "visible_ratings": 1,
+        "precision@10": {
+          "mean": 0.002,
+          "low": 0.0,
+          "high": 0.005558333333333091,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        },
+        "ndcg@10": {
+          "mean": 0.0027679280720270963,
+          "low": -0.00011079756566750282,
+          "high": 0.0068786629853002015,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        }
+      },
+      {
+        "visible_ratings": 3,
+        "precision@10": {
+          "mean": 0.008666666666666668,
+          "low": -0.005333333333333334,
+          "high": 0.023333333333333334,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        },
+        "ndcg@10": {
+          "mean": 0.010521752613090058,
+          "low": -0.009649310543394355,
+          "high": 0.031792557171658756,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        }
+      },
+      {
+        "visible_ratings": 5,
+        "precision@10": {
+          "mean": 0.012666666666666668,
+          "low": -0.001558333333333432,
+          "high": 0.027333333333333338,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        },
+        "ndcg@10": {
+          "mean": 0.01597057000519999,
+          "low": -0.0072520673831383544,
+          "high": 0.03986662018028301,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        }
+      },
+      {
+        "visible_ratings": 10,
+        "precision@10": {
+          "mean": 0.003333333333333334,
+          "low": -0.010666666666666666,
+          "high": 0.017333333333333336,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        },
+        "ndcg@10": {
+          "mean": 0.007318861807283848,
+          "low": -0.012537130912923019,
+          "high": 0.02797925011522029,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        }
+      },
+      {
+        "visible_ratings": 20,
+        "precision@10": {
+          "mean": 0.006666666666666667,
+          "low": -0.006666666666666667,
+          "high": 0.02,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        },
+        "ndcg@10": {
+          "mean": 0.0031188884156978587,
+          "low": -0.012157896969427073,
+          "high": 0.01883048939395427,
+          "confidence": 0.9916666666666667,
+          "n_users": 150,
+          "resamples": 10000,
+          "seed": 52028
+        }
+      }
+    ]
+  },
+  "diversity_tradeoff": [
+    {
+      "diversity_weight": 0.0,
+      "precision@10": 0.09516729,
+      "recall@10": 0.22539388,
+      "ndcg@10": 0.16669308,
+      "hit_rate@10": 0.62453532,
+      "diversity": 0.83082978,
+      "novelty": 7.63519,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09516728624535317,
+          "low": 0.08438661710037175,
+          "high": 0.10631970260223049,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.16669307741710945,
+          "low": 0.14625977326221531,
+          "high": 0.1874661321671481,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "diversity_weight": 0.1,
+      "precision@10": 0.09330855,
+      "recall@10": 0.22124712,
+      "ndcg@10": 0.16433854,
+      "hit_rate@10": 0.6133829,
+      "diversity": 0.83392845,
+      "novelty": 7.62933034,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09330855018587361,
+          "low": 0.0825278810408922,
+          "high": 0.10446096654275093,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.16433854349403249,
+          "low": 0.14419200642824048,
+          "high": 0.18494016012355152,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "diversity_weight": 0.2,
+      "precision@10": 0.09330855,
+      "recall@10": 0.22083997,
+      "ndcg@10": 0.16422345,
+      "hit_rate@10": 0.61710037,
+      "diversity": 0.83853525,
+      "novelty": 7.63098011,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09330855018587361,
+          "low": 0.08252788104089219,
+          "high": 0.10446096654275093,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.1642234491631582,
+          "low": 0.14365825837749077,
+          "high": 0.1847778011298663,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "diversity_weight": 0.3,
+      "precision@10": 0.09219331,
+      "recall@10": 0.21854753,
+      "ndcg@10": 0.16197698,
+      "hit_rate@10": 0.60966543,
+      "diversity": 0.8438803,
+      "novelty": 7.6205751,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.09219330855018587,
+          "low": 0.08141263940520446,
+          "high": 0.1033457249070632,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.16197698348454362,
+          "low": 0.141635386363401,
+          "high": 0.1825563487918538,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "diversity_weight": 0.4,
+      "precision@10": 0.08996283,
+      "recall@10": 0.21383873,
+      "ndcg@10": 0.15941301,
+      "hit_rate@10": 0.59479554,
+      "diversity": 0.85192971,
+      "novelty": 7.6139774,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08996282527881042,
+          "low": 0.079182156133829,
+          "high": 0.10111524163568773,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.15941300807109038,
+          "low": 0.13930081384401288,
+          "high": 0.17981238137355537,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "diversity_weight": 0.5,
+      "precision@10": 0.08475836,
+      "recall@10": 0.20353602,
+      "ndcg@10": 0.15248362,
+      "hit_rate@10": 0.56877323,
+      "diversity": 0.8630438,
+      "novelty": 7.61569931,
+      "coverage": 0.98333333,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.08475836431226765,
+          "low": 0.07397769516728625,
+          "high": 0.09553903345724908,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.1524836189414191,
+          "low": 0.13238761007142777,
+          "high": 0.1728305554569059,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    },
+    {
+      "diversity_weight": 0.6,
+      "precision@10": 0.08252788,
+      "recall@10": 0.20266861,
+      "ndcg@10": 0.14542486,
+      "hit_rate@10": 0.57992565,
+      "diversity": 0.88281417,
+      "novelty": 7.59482193,
+      "coverage": 0.98888889,
+      "evaluated_users": 269,
+      "excluded_users": 1,
+      "confidence_intervals": {
+        "precision@10": {
+          "mean": 0.0825278810408922,
+          "low": 0.0721189591078067,
+          "high": 0.09330855018587361,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        },
+        "ndcg@10": {
+          "mean": 0.14542485767968985,
+          "low": 0.12626651724904595,
+          "high": 0.1649962410776391,
+          "confidence": 0.95,
+          "n_users": 269,
+          "resamples": 10000,
+          "seed": 42028
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "version": 5,
+  "recorded_at": "2026-11-27T02:24:35+00:00",
+  "mode": "full",
+  "primary_seed": 2026,
+  "primary_status": "previously inspected benchmark",
+  "replication_seeds": [
+    2027,
+    2028
+  ],
+  "validation_seed": 99,
+  "primary_comparison": "confidence-weighted minus global hybrid before context and MMR",
+  "neighbour_similarity_floor": 0.15,
+  "validation_caps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.5,
+    0.7
+  ],
+  "deployed_cap": 0.3,
+  "users_per_seed": 300,
+  "cold_user_limit": 150,
+  "k": 10,
+  "history_counts": [
+    0,
+    1,
+    3,
+    5,
+    10,
+    20
+  ],
+  "bootstrap_resamples": 10000,
+  "metric_population": "query users with at least one rating >= 4; identical population for coverage",
+  "source": "freehour/synthetic.py: nine personas, tag affinity, energy, cost, quality, exposure and noise",
+  "shared_features": "ratings and onboarding tags share the generator's tag preferences",
+  "details": "evaluation/PROTOCOL.md",
+  "source_sha256": {
+    "evaluation/artifacts.py": "01d921e02bbb08f4d1aee24783e278ae42142ee94d4d1ea2856716733a661c0d",
+    "freehour/synthetic.py": "4273aa5de0b1495d8c3fceda75ce193fbedaec418c9b7bd6179e18453fea2ae5",
+    "freehour/catalogue.py": "fb7bd49c2bb2ccfdd158358f53c576d588d9db204c88561e9fdc88860ae0a55a",
+    "evaluation/evaluate.py": "202c77ee1f137a93df35de865606ca19a96c00deaf76a1992cd119946b52560c",
+    "evaluation/PROTOCOL.md": "e686d767bb7ca43204299822a9c1d04f6c3ff8b0b148af1f9c6482d2df651e50",
+    "freehour/recommender/__init__.py": "a6af84eb490ebd8bdcf735c66ef9b49d9d4dc4b1eee03a0a5fe667a33e726a29",
+    "freehour/recommender/collaborative.py": "b975dcf258d87342c307e52f5d4a261cd6593822e020527fc78db499970da346",
+    "freehour/recommender/content.py": "58d699f35c96917960d360c05f3e6568c179043782406277a899f8e24550d282",
+    "freehour/recommender/context.py": "2256c7ce0d813e4c849126f449e5f5b0a98ad72ab691e0cdbefe3f6a2027595c",
+    "freehour/recommender/features.py": "16f03cff482a5045cdd79bbb0cf7b90ebb2025692c41fd6c3b8c90085ce1e990",
+    "freehour/recommender/hybrid.py": "4504a1b14e6b0c9a3c015a77052b21e0d1948bd651f5f7be2362655c11dd21a3",
+    "freehour/recommender/metrics.py": "430b13474757735d56de0201cc552e3c62daccca16fad86b87df41798ed584fb",
+    "freehour/data/activities.csv": "a66c0447843a9b570a90672561d37c4a868c729b74019256dab8069bd67a060f",
+    "freehour/data/tags.json": "7a2e3d159cea8e30b1d1b135acb7ef0cc954fc296df362143925a28f1da31648"
+  },
+  "environment": {
+    "python": "3.12.13",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "processor": "arm",
+    "packages": {
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "flask": "3.1.3",
+      "matplotlib": "3.11.2",
+      "pytest": "9.2.0"
+    }
+  }
+}
