@@ -36,6 +36,15 @@ def test_content_based_ranks_matching_tags_first(recommender):
         assert {"museums", "history"} & set(recommender.by_id[aid]["tags"])
 
 
+def test_known_interest_tags_use_precomputed_feature_vectors(recommender, monkeypatch):
+    def unexpected_transform(_documents):
+        raise AssertionError("known tags should not be transformed for every request")
+
+    monkeypatch.setattr(recommender.features.vectorizer, "transform", unexpected_transform)
+    vector = recommender.features.tag_vector({"nature": 1.0, "walking": 0.5})
+    assert np.isfinite(vector).all() and np.linalg.norm(vector) == pytest.approx(1.0)
+
+
 def test_item_similarity_is_well_formed(recommender):
     s = recommender.cf.similarity
     assert np.all(s >= 0)
@@ -130,6 +139,9 @@ def test_context_defaults_are_safe_for_nested_null_and_nonfinite_values():
     assert Context.from_dict({"accessible_only": "false"}).accessible_only is False
     with pytest.raises(ValueError):
         Context.from_dict({"minutes": "1e309"}, strict=True)
+    for data in ({"energy": 2.9}, {"minutes": 59.9}, {"typo_weather": "rainy"}):
+        with pytest.raises(ValueError):
+            Context.from_dict(data, strict=True)
 
 
 def test_disliked_and_done_activities_are_not_suggested(recommender):

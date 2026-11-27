@@ -67,6 +67,14 @@ class Context:
                 raise ValueError("Context must be an object")
             data = {}
 
+        allowed = {
+            "minutes", "budget", "company", "energy", "weather", "time_of_day", "season", "setting",
+            "accessible_only", "prefer_eco", "limit_screen", "adventurous", "include_done",
+        }
+        unknown = sorted(set(data) - allowed)
+        if strict and unknown:
+            raise ValueError(f"Unknown context field {unknown[0]}")
+
         def number(key, default, low, high, cast=int):
             try:
                 value = data.get(key, default)
@@ -75,10 +83,13 @@ class Context:
                 value = float(value)
                 if not math.isfinite(value):
                     raise ValueError
+                if strict and cast is int and not value.is_integer():
+                    raise ValueError(f"Context {key} must be a whole number")
                 return cast(min(max(value, low), high))
-            except (TypeError, ValueError, OverflowError):
+            except (TypeError, ValueError, OverflowError) as exc:
                 if strict:
-                    raise ValueError(f"Context {key} must be a finite number") from None
+                    message = str(exc) if str(exc).startswith("Context ") else f"Context {key} must be a finite number"
+                    raise ValueError(message) from None
                 return default
 
         def choice(key, allowed, default):
