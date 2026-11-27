@@ -1,0 +1,9 @@
+{
+  "catalogue_coverage_checks": 24,
+  "paired_estimate_checks": 12,
+  "ranking_lists_checked": 27408,
+  "main_mean_checks": 144,
+  "source_hashes_match": true,
+  "artifact_hashes_match": true,
+  "passed": true
+}
