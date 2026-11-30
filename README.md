@@ -171,4 +171,5 @@ See `CHANGELOG.md` for details.
 | Zhao Xuan | Ethics and privacy; privacy views, README, handover guide, credits; demonstration video |
 | Wang Zijun | Item-based collaborative filtering and the matrix-factorisation comparison model |
 
-See `HANDOVER.md` to continue the project and `CREDITS.md` for third-party material.
+See `CONTRIBUTING.md` for the team workflow, `docs/RELEASE_NOTES_v4.2.0.md` for the final release summary,
+`HANDOVER.md` to continue the project and `CREDITS.md` for third-party material.
