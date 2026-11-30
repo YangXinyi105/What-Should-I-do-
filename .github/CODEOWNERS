@@ -1,0 +1,9 @@
+# Default owners for cross-cutting changes and release governance.
+* @YangXinyi105 @IanZhang-apowerfulcoder
+
+# Domain-specific review routing.
+/freehour/recommender/ @YangXinyi105
+/evaluation/ @YangXinyi105
+/freehour/data/ @IanZhang-apowerfulcoder
+/.github/ @YangXinyi105 @IanZhang-apowerfulcoder
+/docs/ @YangXinyi105 @IanZhang-apowerfulcoder
