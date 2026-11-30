@@ -167,8 +167,9 @@ See `CHANGELOG.md` for details.
 | Hongkai Zeng | Team leader and Scrum Master; REST API, authentication, context engine, hybrid ranking, CI |
 | Qing Haoxiang | Quality and evaluation lead; tests, evaluation protocol, security test plan, benchmark, release manager |
 | Zhang Yinghe | Data and database lead; catalogue, validator, schema, version gate, simulated users, content features, survey analysis, datasheet |
-| Yang Xinyi | UX/UI and front end; v3.0 interface refresh |
+| Yang Xinyi | Recommendation algorithm and UX/UI lead; candidate-specific confidence-aware hybrid, popularity personalisation, controlled evaluation, robustness regression tests, CI improvements and the v3.0 interface refresh |
 | Zhao Xuan | Ethics and privacy; privacy views, README, handover guide, credits; demonstration video |
 | Wang Zijun | Item-based collaborative filtering and the matrix-factorisation comparison model |
 
-See `HANDOVER.md` to continue the project and `CREDITS.md` for third-party material.
+See `docs/CONTRIBUTIONS.md` for the evidence-backed contribution record, `HANDOVER.md` to continue the project and
+`CREDITS.md` for third-party material and AI-assistance disclosure.
