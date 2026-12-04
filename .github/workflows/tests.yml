@@ -2,6 +2,7 @@ name: tests
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -20,19 +21,30 @@ jobs:
             python: '3.12'
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: ${{ runner.os == 'Linux' && 'pip' || '' }}
-      - name: Install dependencies
-        if: runner.os != 'Windows'
+      - name: Install application dependencies
+        if: runner.os == 'Linux' && matrix.python == '3.10'
         run: python -m pip install -r requirements.txt
-      - name: Check catalogue and tests
-        if: runner.os != 'Windows'
+      - name: Install application and quality dependencies
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python -m pip install -r requirements-dev.txt
+      - name: Check catalogue
+        if: runner.os == 'Linux'
+        run: python -m freehour.catalogue
+      - name: Run Python 3.10 tests
+        if: runner.os == 'Linux' && matrix.python == '3.10'
+        run: python -m pytest -q
+      - name: Check lint, coverage and dependencies
+        if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
-          python -m freehour.catalogue
-          python -m pytest -q
+          python -m ruff check freehour evaluation tests run.py
+          python -m coverage run -m pytest -q
+          python -m coverage report
+          python -m pip_audit -r requirements.txt --progress-spinner off
       - name: Check the Windows launcher
         if: runner.os == 'Windows'
         shell: cmd
@@ -42,7 +54,7 @@ jobs:
       - name: Verify the distributed evaluation
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: python -m evaluation.evaluate --verify
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: runner.os == 'Linux' && matrix.python == '3.12'
         with:
           node-version: '22'

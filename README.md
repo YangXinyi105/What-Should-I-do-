@@ -160,6 +160,19 @@ The API uses parameterised SQL, salted PBKDF2-HMAC-SHA256 password hashes, hashe
 
 See `CHANGELOG.md` for details.
 
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| `docs/USER_GUIDE.md` | How to use every screen |
+| `docs/ARCHITECTURE.md` | Components, start-up, request flow, data model and tuning constants |
+| `docs/API.md` | REST API reference with request and response examples |
+| `docs/ALGORITHM.md` | The ranking formulas |
+| `docs/TESTING.md` | Test suite, quality gates, CI, browser regression, evaluation and benchmark |
+| `docs/DATASHEET.md` | The activity dataset and simulated ratings |
+| `docs/SECURITY_TEST_PLAN.md`, `docs/RELEASE_CHECKLIST.md` | Security tests and release steps |
+| `docs/zh-CN/README.md` | 中文快速上手说明 (Chinese quick-start guide) |
+
 ## Team
 
 | Member | Responsibility |
@@ -171,4 +184,5 @@ See `CHANGELOG.md` for details.
 | Zhao Xuan | Ethics and privacy; privacy views, README, handover guide, credits; demonstration video |
 | Wang Zijun | Item-based collaborative filtering and the matrix-factorisation comparison model |
 
-See `HANDOVER.md` to continue the project and `CREDITS.md` for third-party material.
+See `CONTRIBUTING.md` for the team workflow, `docs/RELEASE_NOTES_v4.2.0.md` for the final release summary,
+`HANDOVER.md` to continue the project and `CREDITS.md` for third-party material.
