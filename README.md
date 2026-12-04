@@ -12,6 +12,11 @@ explaining every pick. It was built for Thematic Project 1CWK100 (Group 8, brief
 | Verification | Automated application tests, a same-split comparison against the previous hybrid and other baselines over three simulated datasets, and separate local latency and HTTP load measurements |
 | Privacy | Personalisation choice during onboarding, personalisation on/off switch, editable interest tags, data export, account deletion |
 
+![Discover page: the situation panel on the left and six explained recommendation cards on the right](docs/images/screens/06-discover-recommendations.jpg)
+
+*Discover: describe your situation on the left and get up to six ideas, each with a match score, reasons and a
+"Why this?" breakdown. More screens are in [`docs/PRODUCT_TOUR.md`](docs/PRODUCT_TOUR.md).*
+
 ## Quick start
 
 This 4.2.0 review build runs locally. Python 3.12 supports the complete workflow. Python 3.10 supports the app, tests and numerical evaluation. Regenerating PNG charts requires Python 3.11 or later.
@@ -165,6 +170,9 @@ See `CHANGELOG.md` for details.
 | Document | What it covers |
 |---|---|
 | `docs/USER_GUIDE.md` | How to use every screen |
+| `docs/PRODUCT_TOUR.md` | Annotated screenshots of every screen, including the collaborative-filtering evidence |
+| `docs/EVALUATION_RESULTS.md` | The published evaluation, cold-start, diversity and benchmark results explained chart by chart |
+| `docs/PROJECT_PROCESS.md` | Brief, personas, MoSCoW user stories, traceability, pull-request history, lessons and backlog |
 | `docs/ARCHITECTURE.md` | Components, start-up, request flow, data model and tuning constants |
 | `docs/API.md` | REST API reference with request and response examples |
 | `docs/ALGORITHM.md` | The ranking formulas |
