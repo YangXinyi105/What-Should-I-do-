@@ -29,6 +29,16 @@ SQLite stores everything that must survive a restart.
 There is no separate database server and no front-end build step. Python 3.10 or later and the pinned
 `requirements.txt` are enough to run the application.
 
+![System architecture: browser single-page app, Flask REST API, recommender package and SQLite on the loopback interface](images/diagrams/system-architecture.png)
+
+*Figure 1. System architecture. Everything inside the dashed box runs on the student's own machine:
+`python run.py` binds `127.0.0.1:5000` only. The browser (left) calls the 20 JSON endpoints of `freehour/app.py`
+(centre), grouped as accounts, setup, catalogue, recommendation, feedback, profile and privacy, and insights. Every
+write must carry `X-FreeHour: 1`. The app asks the recommender package (top right) for scores and keeps all state in
+SQLite (right). Along the bottom are the parts that are not on the request path: the optional MotionSites video CDN,
+the offline evaluation and benchmark scripts whose `metrics.json` feeds the Insights page, the test suite, and
+GitHub Actions.*
+
 ## 2. Components
 
 | Component | File(s) | Responsibility |
@@ -44,6 +54,14 @@ There is no separate database server and no front-end build step. Python 3.10 or
 | Front end | `freehour/static/` | One HTML page; `app.js` renders every screen; `background.js` draws the background |
 | Evaluation | `evaluation/` | `evaluate.py` (offline comparison and `--verify` audit), `benchmark.py`, `artifacts.py` (atomic publication), `results/` |
 | Tests | `tests/` | 220 pytest cases plus `browser_smoke.cjs` (Playwright regression) |
+
+![Repository map: what lives where, and how to run, test and evaluate FreeHour](images/diagrams/repository-map.png)
+
+*Figure 2. Repository map for a team picking up the project. The highlighted rows are the usual starting points:
+`README.md` and `HANDOVER.md` explain the project, and `freehour/app.py` and `freehour/recommender/` hold the code.
+The right-hand panels give the commands to run, test and evaluate. This snapshot was taken at `732f64b`. Later
+changes added `CONTRIBUTING.md`, `pyproject.toml`, `requirements-dev.txt` and most of the documents in `docs/` that
+this file links to.*
 
 ## 3. What happens on start-up
 
@@ -91,6 +109,17 @@ browser --POST {context, exclude}--> prepare_api_request --> login_required --> 
 6. **Response.** Items are decorated with the user's state and the community rating. API responses are sent with
    `Cache-Control: no-store` plus the security headers.
 
+![Recommendation pipeline: from one POST request to up to six explained cards](images/diagrams/recommendation-pipeline.png)
+
+*Figure 3. The recommendation pipeline, using the constants from the code. Steps 1-4 build the candidate pool:
+activities already shown, hidden or rated are removed, the hard rules (budget, weather, season, step-free) are
+never relaxed, and the soft rules are relaxed in a fixed order only while fewer than six candidates fit. Steps 5-7
+score each candidate. Content (CB), item-based collaborative filtering (CF) and popularity (POP) are each scaled to
+0-1. The CF weight `alpha_i` is computed separately for every candidate from the number of activities the user has
+rated or reacted to (`n`), the neighbours with similarity of at least 0.15, and how many of them there are. Steps 8-10
+apply the context fit, re-rank with MMR, add an optional exploration pick, and attach the reasons and the "Why
+this?" evidence. `docs/ALGORITHM.md` gives the full formulas.*
+
 ### Error handling
 
 | Situation | Response |
@@ -121,6 +150,15 @@ that refers to them.
 
 The file is identified as FreeHour by `application_id = 'FHR1'` and `user_version = 4`; older or unknown files are
 exported with their original version and rebuilt rather than migrated in place.
+
+![Data model: the eight SQLite tables and how they relate](images/diagrams/data-model.png)
+
+*Figure 4. The SQLite schema as an entity diagram. Every user-owned table (`user_tags`, `sessions`,
+`login_failures`, `reactions`, `ratings`) refers to `users` with `ON DELETE CASCADE`, so deleting an account removes
+every trace in one statement. `activities` stores each catalogue row as JSON. Three triggers on `ratings` increase the
+single-row `rating_revision` counter. The engine uses that counter to tell when its cached collaborative model needs
+to be refitted. The two boxes at the bottom left summarise account deletion and the one-transaction first start
+(180 activities, 300 simulated users, demo account).*
 
 ## 6. Where state lives
 
@@ -181,6 +219,9 @@ Change a recommender constant only together with a new evaluation run and `--ver
 ## 10. Related documents
 
 - `docs/ALGORITHM.md`: the formulas behind every ranking step
+- `docs/PRODUCT_TOUR.md`: annotated screenshots of every screen
+- `docs/EVALUATION_RESULTS.md`: the published evaluation and benchmark, chart by chart
+- `docs/PROJECT_PROCESS.md`: brief, personas, requirements, traceability, pull-request history and lessons
 - `docs/DATASHEET.md`: the activity catalogue and simulated ratings
 - `docs/SECURITY_TEST_PLAN.md`: security controls and tests
 - `evaluation/PROTOCOL.md`: how the offline evaluation is run

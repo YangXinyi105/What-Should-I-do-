@@ -1,6 +1,13 @@
 # FreeHour user guide (v4.2.0)
 
 A walk through every screen of FreeHour, written for testers, markers and anyone using the app for the first time.
+For annotated screenshots of each step, see [`PRODUCT_TOUR.md`](PRODUCT_TOUR.md).
+
+![User journey and feature map: landing, setup wizard, and the five signed-in pages](images/diagrams/user-journey.png)
+
+*The whole app on one page. New accounts go through the four-step setup wizard (left). Every signed-in page is in
+the top bar (right). Feedback buttons appear on every card and in the Explore detail dialog, and every choice is
+listed again in Profile, where it can be undone. "How it works" and "Insights" are public.*
 
 ## 0. Starting the app
 
@@ -28,8 +35,9 @@ passwords, an account is locked for five minutes (also after a server restart).
 1. **Your choice.** Decide whether FreeHour may personalise suggestions. Both choices work. "No thanks" finishes setup
    straight away: FreeHour stores no interests, preferences or ratings and shows popular ideas that fit your
    situation. You can switch personalisation on later in Profile.
-2. **Interests.** Pick 3 to 15 interest tags, grouped by theme (for example `#museums`, `#street-food`,
-   `#photography`). They become your starting profile.
+2. **Interests (optional).** Choose up to 15 interest tags, grouped by theme (for example `#museums`,
+   `#street-food`, `#photography`), or continue without any. Chosen tags become your starting profile; you can edit
+   them later in Profile. Without tags, suggestions start from your preferences, ratings and popular activities.
 3. **Preferences.** Usual energy level (chill, moderate, active or no preference), indoors or outdoors, and a typical
    budget (free, up to ¥50, up to ¥150 or any). These only nudge the ranking; they never hide anything.
 4. **Tried any of these? (optional).** Rate a few well-known activities from 1 to 5 stars. Ratings help the
@@ -85,6 +93,15 @@ Press **Find something to do** for up to six ideas. **Show more ideas** fetches 
 
 Every piece of feedback can be undone, and undoing it restores your profile exactly as it was. If the page reports
 that the database is busy, try the action again.
+
+![Feedback-learning loop: how each click changes the stored profile and the next recommendations](images/diagrams/feedback-loop.png)
+
+*How feedback is learnt. Each click is stored as a row (`reactions`, `ratings` or `user_tags`). Tag weights are
+recomputed from those rows on every read:
+`clip(baseline + 0.1 × likes − 0.1 × not-for-me + 0.05 × Σ(rating − 3), 0, 1)`. That is why Undo restores the
+profile exactly and why a removed tag never comes back on its own. Likes, bookmarks and "not for me" also act as
+implicit ratings (4.5, 4.0 and 1.5) for the collaborative part, and a star rating overrides them. The table on the
+right lists the effect of every action.*
 
 ## 4. Explore
 

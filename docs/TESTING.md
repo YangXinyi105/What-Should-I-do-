@@ -6,6 +6,16 @@ the recommender is evaluated offline and audited with `--verify`. This guide exp
 and what it covers. The pull-request checklist in `.github/PULL_REQUEST_TEMPLATE.md` and the "Required checks" in
 `CONTRIBUTING.md` say which checks a change needs; `evaluation/PROTOCOL.md` describes the evaluation method.
 
+![Quality and verification pipeline: tests, offline evaluation, performance, GitHub Actions and the release checklist](images/diagrams/quality-pipeline.png)
+
+*Figure 1. How the checks fit together, as of `732f64b`. The 220 pytest cases and the Playwright journeys (top left),
+the offline evaluation (middle) and the performance benchmark (bottom) all feed GitHub Actions and then the release
+checklist (right). PR #11 later added the ruff, coverage and pip-audit gates described in section 3, and PR #12
+updated the Actions runtimes. The workflow file is the source of truth for the exact versions.*
+
+The results these checks produced for the release are collected, with screenshots, in
+[`EVALUATION_RESULTS.md`](EVALUATION_RESULTS.md).
+
 ## 1. Before you start
 
 ```bash
@@ -14,6 +24,13 @@ python -m pytest -q                             # expected: 220 passed
 ```
 
 On Windows you can also double-click `运行测试.bat`, which prepares `.venv`, validates the catalogue and runs pytest.
+
+![PowerShell output: 220 passed in 50.80 s](images/testing/pytest-220-passed.png)
+
+*A full run on Windows 11 with Python 3.13.7 (captured on 27 November 2026 at `732f64b`). If other projects have
+installed pytest plugins globally, they may print deprecation warnings that have nothing to do with FreeHour. Setting
+`$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = "1"` (PowerShell) or `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` (bash) before running
+pytest silences them, as shown here.*
 
 Tests never touch `instance/freehour.db`: the `app` fixture in `tests/conftest.py` creates a fresh database in a
 temporary folder, so the suite can run while the app is open.
