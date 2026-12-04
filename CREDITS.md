@@ -42,3 +42,5 @@ editing and package verification, and in v4.0 for the feedback round-trip fix an
 Codex assisted with the 4.1 review build, including code changes, regression tests and local verification. This entry records the assistance separately from the team’s historical contribution records.
 
 In v4.2 the project implements the user-specified per-candidate confidence formula, with Codex assistance for integration, regression tests and the controlled comparison.
+
+Codex assisted with the Explore budget filter and its browser regression checks.

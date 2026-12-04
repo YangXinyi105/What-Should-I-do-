@@ -89,7 +89,43 @@ for (const { name, engine, viewport } of configurations) {
       assert.ok(batches[1].exclude.length > 0);
 
       await link("Explore").click();
-      const first = page.locator(".mini-card").first();
+      await page.getByRole("heading", { name: /^Explore all \d+ activities$/ }).waitFor();
+      const cards = page.locator(".mini-card");
+      const budget = page.getByRole("combobox", { name: "Budget", exact: true });
+      const category = page.getByRole("combobox", { name: "Category", exact: true });
+      const sort = page.getByRole("combobox", { name: "Sort by", exact: true });
+      const search = page.getByRole("searchbox", { name: "Search activities", exact: true });
+      const { activities } = await (await context.request.get(base + "/api/activities")).json();
+      const cardIds = () => cards.evaluateAll(items => items.map(item => Number(item.dataset.activityId)));
+      for (const limit of [0, 50, 150]) {
+        await budget.selectOption(String(limit));
+        const expected = activities.filter(a => a.cost_cny <= limit).map(a => a.id);
+        assert.deepEqual(new Set(await cardIds()), new Set(expected));
+        assert.equal(await page.locator(".count-note").textContent(), `${expected.length} of ${activities.length} activities`);
+      }
+      await budget.selectOption("0");
+      await category.selectOption("outdoors");
+      await sort.selectOption("short");
+      await search.fill("lake");
+      const filtered = activities.filter(a => a.category === "outdoors" && a.cost_cny === 0 &&
+        (a.title.toLowerCase().includes("lake") || a.description.toLowerCase().includes("lake") || a.tags.some(t => t.includes("lake"))))
+        .sort((a, b) => a.duration_min - b.duration_min);
+      assert.ok(filtered.length > 1);
+      assert.deepEqual(await cardIds(), filtered.map(a => a.id));
+
+      await search.fill("no-such-freehour-activity");
+      await heading("No matching activities").waitFor();
+      assert.equal(await cards.count(), 0);
+      await button("Clear filters").press("Enter");
+      assert.equal(await search.inputValue(), "");
+      assert.ok(await search.evaluate(input => input === document.activeElement));
+      assert.equal(await category.inputValue(), "all");
+      assert.equal(await budget.inputValue(), "");
+      assert.equal(await sort.inputValue(), "short");
+      assert.equal(await cards.count(), activities.length);
+      await sort.selectOption("rating");
+
+      const first = cards.first();
       const activityName = await first.locator(".t").textContent();
       await first.click();
       const dialog = page.getByRole("dialog");
