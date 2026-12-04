@@ -88,9 +88,10 @@ that the database is busy, try the action again.
 
 ## 4. Explore
 
-Browse all 180 activities. Search by title, description or tag, filter by category and sort by top rated, shortest
-first, cheapest first or A-Z. Click an activity for details (times, seasons, who it suits, where it is, weather to
-avoid), its dataset rating, and to rate, like, save or hide it.
+Browse all 180 activities. Search by title, description or tag and filter by category and budget. Choose **Free**,
+**Up to ¥50**, **Up to ¥150** or **Any budget**, then sort the matching activities by rating, duration, price or title.
+If no activities match, **Clear filters** resets the search, category and budget. Open an activity to see its details
+and dataset rating, or to rate, like, save or hide it.
 
 ## 5. Profile: you are in control
 
