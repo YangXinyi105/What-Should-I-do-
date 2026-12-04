@@ -1,5 +1,5 @@
-/* FreeHour single-page app. h() inserts dynamic text as text nodes. Only
- * the fixed, locally defined icon strings below may be passed to svg().
+/* FreeHour single-page app. Dynamic text goes through h(); svg() is only for
+ * the fixed icons defined in this file.
  */
 (function () {
   "use strict";
@@ -28,11 +28,11 @@
     return el;
   }
 
-  function svg(markup) {   // fixed, trusted markup only - never user data
+  function svg(markup) {   // Fixed icon markup only; never pass user data here.
     return document.importNode(new DOMParser().parseFromString(markup, "image/svg+xml").documentElement, true);
   }
 
-  // Keep the submitting controls locked until the server acknowledges the change.
+  // One click should produce one write, even on a slow connection.
   async function runAction(controls, action, onError = showError) {
     const list = Array.isArray(controls) ? controls : [controls];
     if (list.some((control) => control.disabled)) return;
@@ -66,7 +66,7 @@
       init.body = JSON.stringify(options.body);
     }
     const account = state.user?.id;
-    // This identifies the account shown in the tab. The cookie still authenticates it.
+    // The server uses this ID to spot a tab whose login cookie has changed.
     if (account !== undefined) init.headers["X-FreeHour-Account"] = String(account);
     const writes = init.method !== "GET" && path !== "/api/recommendations";
     const failure = (reason) => {
@@ -80,8 +80,7 @@
     let res, data;
     try {
       res = await fetch(path, { ...init, signal: controller.signal });
-      // A proxy or interrupted response can return an HTML page with HTTP 200.
-      // Only an API document can acknowledge a write.
+      // An interrupted request may return an HTML error page with status 200.
       if (res.headers.get("content-type")?.split(";")[0].trim() === "application/json") {
         try { data = await res.json(); }
         catch (e) { if (!(e instanceof SyntaxError)) throw e; }
@@ -511,7 +510,7 @@
       results.replaceChildren(h("div", { class: "loader-wrap" }, wordsLoader("finding", ["hikes", "museums", "galleries", "street food"])));
       try {
         const data = await api("/api/recommendations", { method: "POST", body: { context, exclude: more ? shown : [] } });
-        // A later search owns the visible results and its own pagination history.
+        // Ignore this response if the user has already started another search.
         if (request !== latestRequest || !results.isConnected) return;
         displayedContext = data.context;
         shown = (more ? shown : []).concat(data.items.map((item) => item.activity.id));
@@ -636,7 +635,7 @@
 
   async function sendFeedback(a, action) {
     const res = await api("/api/feedback", { method: "POST", body: { activity_id: a.id, action } });
-    // Saving and reacting are independent writes and may finish in either order.
+    // Update only the field changed by this request; another write may finish first.
     const field = action === "save" || action === "unsave" ? "saved" : "reaction";
     a.state = { ...(a.state || {}), [field]: res.state[field] };
     return res.state;
@@ -793,7 +792,7 @@
       const change = (event, mutation, message) => runAction(event.currentTarget, async () => {
         await mutation();
         if (message) toast(message);
-        // The write was acknowledged. If this separate read fails, only repeat the read.
+        // The change is saved already. A failed refresh must not repeat the write.
         try { await load(); }
         catch (e) {
           if (e.status !== 401 && page.isConnected) {
@@ -995,7 +994,7 @@
     if (`#${path}` !== location.hash) history.replaceState(null, "", `#${path}`);
     document.body.classList.toggle("landing", path === "/login");
     renderNav(path);
-    // A slow route must never replace a newer route, even when the older request fails.
+    // Route tokens stop a slow page from replacing the page the user opened next.
     const token = ++routeToken;
     const slow = setTimeout(() => {
       if (token === routeToken) app.replaceChildren(h("div", { class: "loader-wrap" }, wordsLoader("loading", ["ideas", "activities", "your profile", "the city"])));
@@ -1055,7 +1054,7 @@
     } finally {
       app.setAttribute("aria-busy", "false");
     }
-    // Older releases shared this key between every account on the browser.
+    // Remove the account-agnostic preference key used by older releases.
     try { localStorage.removeItem("freehour.context"); } catch (e) { /* Storage can be disabled. */ }
     window.addEventListener("hashchange", router);
     await router();
