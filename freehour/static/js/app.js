@@ -384,6 +384,7 @@
     async function finish() {
       const controls = [...box.querySelectorAll("button, input")].filter(control => !control.disabled);
       await runAction(controls, async () => {
+        // A user can go back and decline after entering preferences. Keep those answers out of the request.
         const payload = data.consent
           ? { consent: true, tags: [...data.tags], prefs: data.prefs, ratings: data.ratings }
           : { consent: false, tags: [], prefs: {}, ratings: {} };
@@ -659,8 +660,10 @@
     }, (e) => { input.checked = !on; showError(e); }), `Save ${a.title}`);
     const nope = h("button", { type: "button", class: "icon-btn", title: "Not for me" }, "👎 Not for me");
     nope.addEventListener("click", () => {
+      // Capture the old reaction so Undo can restore a prior like.
       const previousReaction = a.state?.reaction;
       react("dislike", () => {
+        // Both modes save the dislike. Popular mode ignores it, so the card stays visible.
         const restoreCard = onDismiss && state.user?.personalised ? onDismiss() : null;
         toast(state.user?.personalised ? "Hidden from personalised suggestions." : "Preference saved for personalised suggestions.", "ok", {
           label: "Undo", run: async () => {
@@ -883,6 +886,7 @@
     async function downloadProfile(username) {
       const payload = await api("/api/profile/export");
       if (!payload.account || typeof payload.account.username !== "string") throw new Error("The profile download was incomplete. Please try again.");
+      // Another tab may have switched accounts since this Profile page loaded.
       if (payload.account.username !== username) { location.reload(); return; }
       const file = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(file);
