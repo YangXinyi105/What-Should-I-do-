@@ -65,6 +65,9 @@ class ItemFeatures:
                                           stop_words="english", sublinear_tf=True)
         text = self.vectorizer.fit_transform(docs).toarray()
         self.n_text = text.shape[1]
+        known_tags = sorted(set().union(*self.tags))
+        tag_rows = self.vectorizer.transform(known_tags).toarray()
+        self.tag_vectors = dict(zip(known_tags, tag_rows))
 
         struct = np.array([
             _structured(a["energy"], a["setting"], cost_band(a["cost_cny"]),
@@ -92,7 +95,9 @@ class ItemFeatures:
         for tag, weight in tag_weights.items():
             if weight <= 0:
                 continue
-            t = self.vectorizer.transform([tag]).toarray()[0]
+            t = self.tag_vectors.get(tag)
+            if t is None:
+                t = self.vectorizer.transform([tag]).toarray()[0]
             v[: self.n_text] += weight * t
         norm = np.linalg.norm(v)
         return v / norm if norm else v
