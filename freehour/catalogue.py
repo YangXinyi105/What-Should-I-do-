@@ -5,6 +5,7 @@ can edit rows in a spreadsheet, while `data/tags.json` defines the controlled
 tag groups and category metadata. Run `python -m freehour.catalogue` to check
 both files for structural, vocabulary, and domain-rule errors before committing.
 """
+import argparse
 import csv
 import json
 import re
@@ -209,7 +210,7 @@ def validate(activities, vocab):
             problems.append(f"{where}: needs 1-5 tags, has {len(a['tags'])}")
         for tag in a["tags"]:
             if tag not in known_tags:
-                problems.append(f"{where}: tag '{tag}' is not in tags.json")
+                problems.append(f"{where}: tag '{tag}' is not in the vocabulary")
         for field in ("tags", "social", "times", "seasons", "avoid_weather"):
             if len(a[field]) != len(set(a[field])):
                 problems.append(f"{where}: {field} contains duplicates")
@@ -260,11 +261,17 @@ def summary(activities, vocab):
     }
 
 
-def main():
-    """CLI entry point (`python -m freehour.catalogue`): validate data files and print summary."""
+def main(argv=None):
+    """Validate the selected catalogue files and print a summary."""
+    parser = argparse.ArgumentParser(description="Validate FreeHour activities against the tag vocabulary.")
+    parser.add_argument("--activities", type=Path, metavar="CSV", default=DATA_DIR / "activities.csv",
+                        help="activity CSV (default: the bundled activities.csv)")
+    parser.add_argument("--vocabulary", type=Path, metavar="JSON", default=DATA_DIR / "tags.json",
+                        help="tag vocabulary (default: the bundled tags.json)")
+    args = parser.parse_args(argv)
     try:
-        vocabulary = load_vocabulary()
-        items = load_activities()
+        vocabulary = load_vocabulary(args.vocabulary)
+        items = load_activities(args.activities)
     except (OSError, ValueError) as exc:
         print("PROBLEM:", exc, file=sys.stderr)
         return 1

@@ -1035,11 +1035,11 @@
       }
     }
   ],
-  "generated_at": "2026-12-14T16:49:38+00:00",
+  "generated_at": "2026-12-14T16:56:00+00:00",
   "note": "Persona-generated ratings; seed 2026; K=10; 277 evaluated users.",
   "protocol": {
     "version": 5,
-    "recorded_at": "2026-12-14T16:48:41+00:00",
+    "recorded_at": "2026-12-14T16:55:06+00:00",
     "mode": "full",
     "primary_seed": 2026,
     "primary_status": "previously inspected benchmark",
@@ -1078,7 +1078,7 @@
     "source_sha256": {
       "evaluation/artifacts.py": "01d921e02bbb08f4d1aee24783e278ae42142ee94d4d1ea2856716733a661c0d",
       "freehour/synthetic.py": "4273aa5de0b1495d8c3fceda75ce193fbedaec418c9b7bd6179e18453fea2ae5",
-      "freehour/catalogue.py": "05f73f13c0bc67edb5e0f3809c22548f76f137003cb8b1b24092533e88c882c5",
+      "freehour/catalogue.py": "fb7bd49c2bb2ccfdd158358f53c576d588d9db204c88561e9fdc88860ae0a55a",
       "evaluation/evaluate.py": "202c77ee1f137a93df35de865606ca19a96c00deaf76a1992cd119946b52560c",
       "evaluation/PROTOCOL.md": "e686d767bb7ca43204299822a9c1d04f6c3ff8b0b148af1f9c6482d2df651e50",
       "freehour/recommender/__init__.py": "a6af84eb490ebd8bdcf735c66ef9b49d9d4dc4b1eee03a0a5fe667a33e726a29",
@@ -4429,7 +4429,7 @@
       ]
     }
   ],
-  "runtime_seconds": 56.68,
+  "runtime_seconds": 54.68,
   "seed_summary": [
     {
       "name": "Random",
@@ -4632,7 +4632,7 @@
     "metrics_2027.json": "3190480eb2362d36c8a389f6b88752d0a507244a5cee0576f248fe0c5d017261",
     "metrics_2028.json": "be632272d9774a45fa03e29ebaa9387c3b13a8db361728d13b4650d5a8412e7e",
     "per_user.jsonl": "694fed02fea7585dadc21809a26e34690a574e292b8fb6a8106c381167ee7a75",
-    "protocol.json": "aaa5ed860d942c3554ab5b937b999df8661f553cb36b386b1035b84bd25f8553",
+    "protocol.json": "f9a6c69846c04cbc0a391de63d5d8cefc0ae9ab0c874836380facef869f00b11",
     "validation.json": "2030b77359827a81a0ab07dc279f18081b74bea66487f217b51ca91e8334125c",
     "algorithms.png": "0eb96e212d35c1382c02146db7d7244f316d4c5743a3bcb47b5598482b7da029",
     "cold_start.png": "ba9440ba6278c6194d188a97f541293d761775e79b86b271026ffe806ef68ff3",
@@ -4649,5 +4649,5 @@
     "python": "3.11.9",
     "matplotlib": "3.11.2"
   },
-  "artifact_directory": "run-8561bfabc54d47e68e9b1ef4f3100dcd"
+  "artifact_directory": "run-d66f290ed4224fa79f05c61b5bd60a30"
 }

@@ -1,6 +1,9 @@
 """The dataset is the foundation of every recommendation, so it is tested first."""
 import csv
+import json
 import sqlite3
+import subprocess
+import sys
 from copy import deepcopy
 
 import pytest
@@ -162,7 +165,6 @@ def test_spreadsheet_bom_and_unclosed_quoted_cell(tmp_path):
     ("repeated_key", "duplicate JSON key"), ("syntax", "line 1"),
 ])
 def test_vocabulary_edit_errors_identify_the_problem(tmp_path, problem, expected):
-    import json
     from freehour.catalogue import load_vocabulary
 
     vocab = json.loads((DATA_DIR / "tags.json").read_text(encoding="utf-8"))
@@ -188,8 +190,47 @@ def test_vocabulary_edit_errors_identify_the_problem(tmp_path, problem, expected
 def test_validation_cli_reports_a_missing_vocabulary_without_a_traceback(tmp_path, monkeypatch, capsys):
     from freehour import catalogue as module
     monkeypatch.setattr(module, "DATA_DIR", tmp_path)
-    assert module.main() == 1
+    assert module.main([]) == 1
     assert "tags.json" in capsys.readouterr().err
+
+
+def run_catalogue_cli(*args):
+    return subprocess.run([sys.executable, "-m", "freehour.catalogue", *args],
+                          cwd=DATA_DIR.parents[1], capture_output=True, text=True)
+
+
+def test_validation_cli_checks_the_requested_drafts(tmp_path):
+    with (DATA_DIR / "activities.csv").open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        fields = reader.fieldnames
+        rows = [next(reader), next(reader)]
+    rows[0]["tags"] = "draft-interest"
+    activities = tmp_path / "draft activities.csv"
+    with activities.open("w", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    draft_only = run_catalogue_cli("--activities", activities)
+    assert draft_only.returncode == 1
+    assert "draft-interest" in draft_only.stdout
+
+    vocab = json.loads((DATA_DIR / "tags.json").read_text(encoding="utf-8"))
+    vocab["groups"][0]["tags"].append("draft-interest")
+    vocabulary = tmp_path / "draft tags.json"
+    vocabulary.write_text(json.dumps(vocab), encoding="utf-8")
+    matched = run_catalogue_cli("--activities", activities, "--vocabulary", vocabulary)
+    assert matched.returncode == 0, matched.stderr
+    assert matched.stdout.startswith("2 activities,")
+    assert "0 problems" in matched.stdout
+
+
+@pytest.mark.parametrize("option", ["--activities", "--vocabulary"])
+def test_validation_cli_reports_a_missing_draft(tmp_path, option):
+    missing = tmp_path / "missing-draft"
+    result = run_catalogue_cli(option, missing)
+    assert result.returncode == 1
+    assert missing.name in result.stderr
 
 
 def test_simulation_can_sample_a_small_valid_catalogue(catalogue):
