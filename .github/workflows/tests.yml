@@ -2,6 +2,7 @@ name: tests
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -25,18 +26,24 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: ${{ runner.os == 'Linux' && 'pip' || '' }}
-      - name: Install dependencies
-        if: runner.os != 'Windows'
+      - name: Install application dependencies
+        if: runner.os == 'Linux' && matrix.python == '3.10'
         run: python -m pip install -r requirements.txt
-      - name: Check catalogue and tests
-        if: runner.os != 'Windows'
-        run: |
-          python -m freehour.catalogue
-          python -m pytest -q
-      - name: Audit Python dependencies
+      - name: Install application and quality dependencies
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python -m pip install -r requirements-dev.txt
+      - name: Check catalogue
+        if: runner.os == 'Linux'
+        run: python -m freehour.catalogue
+      - name: Run Python 3.10 tests
+        if: runner.os == 'Linux' && matrix.python == '3.10'
+        run: python -m pytest -q
+      - name: Check lint, coverage and dependencies
         if: runner.os == 'Linux' && matrix.python == '3.12'
         run: |
-          python -m pip install pip-audit==2.10.1
+          python -m ruff check freehour evaluation tests run.py
+          python -m coverage run -m pytest -q
+          python -m coverage report
           python -m pip_audit -r requirements.txt --progress-spinner off
       - name: Check the Windows launcher
         if: runner.os == 'Windows'

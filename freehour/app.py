@@ -1,6 +1,14 @@
-"""FreeHour web application: a Flask REST API plus a single-page frontend.
+"""FreeHour web application: Flask REST API and single-page frontend host.
 
-Run with `python run.py` and open http://127.0.0.1:5000
+Responsibilities:
+- Serves the static SPA (`index.html`, CSS/JS) and validated offline evaluation figures.
+- Enforces cookie-authenticated sessions, custom-header CSRF protection (`X-FreeHour`),
+  cross-tab account-mismatch detection (`X-FreeHour-Account`), and strict input schemas.
+- Caches a thread-safe `FreeHourRecommender` snapshot synchronized with SQLite's
+  `rating_revision` counter so read requests stay fast while rating edits take effect
+  on the very next recommendation read.
+
+Run locally with `python run.py` and open http://127.0.0.1:5000.
 """
 import json
 import math
@@ -26,27 +34,29 @@ PROJECT_DIR = PACKAGE_DIR.parent
 RESULTS_DIR = PROJECT_DIR / "evaluation" / "results"
 PUBLIC_CHARTS = ("algorithms.png", "cold_start.png", "dataset.png", "diversity_tradeoff.png")
 COOKIE = "fh_session"
-CSRF_HEADER = "X-FreeHour"            # custom header: browsers block it cross-site without CORS
+CSRF_HEADER = "X-FreeHour"            # Non-simple header: browsers block cross-origin writes without CORS preflight
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
-TAG_STEP = 0.1                        # how much a like/dislike moves each interest tag
-VIDEO_CDN = "https://d8j0ntlcm91z4.cloudfront.net"   # MotionSites background videos (see CREDITS.md)
-# Stable IDs of optional onboarding examples from the original Wuhan catalogue.
+TAG_STEP = 0.1                        # Effective tag-weight adjustment applied per like (+0.1) or dislike (-0.1)
+VIDEO_CDN = "https://d8j0ntlcm91z4.cloudfront.net"   # MotionSites optional background videos (see CREDITS.md)
+# Stable activity IDs surfaced during onboarding Step 4 from the Wuhan catalogue.
 QUICK_RATE_IDS = (1, 41, 61, 97, 79, 29, 115, 149)
 
 
 class Engine:
-    """Cache a complete model for a committed SQLite ratings revision."""
+    """Thread-safe cache of the catalogue and fitted recommender tied to SQLite's `rating_revision`."""
 
     def __init__(self, db_path, vocab):
         self._lock = Lock()
         with closing(db.connect(db_path, existing=True)) as conn:
+            # Pin both `rating_revision` and `ratings` within one consistent read snapshot.
             conn.execute("BEGIN")
             self.activities = db.all_activities(conn)
             self.by_id = {a["id"]: a for a in self.activities}
             self.revision = self._revision(conn)
             labels = {key: c["label"] for key, c in vocab["categories"].items()}
             self.recommender = FreeHourRecommender(self.activities, db.all_ratings(conn), labels)
-            # Older databases allowed a private account to reuse the deleted demo name.
+            # Verify the shared demo password hash so an older v4 database where a private
+            # member claimed the "demo" username is never exposed as the public demo account.
             row = conn.execute("SELECT * FROM users WHERE username = ?", (db.DEMO_USERNAME,)).fetchone()
             self.demo_id = None
             if row and auth.verify_password(db.DEMO_PASSWORD, row["password_hash"], row["salt"]):
@@ -54,15 +64,19 @@ class Engine:
 
     @staticmethod
     def _revision(conn):
+        """Read the monotonic `rating_revision` counter maintained by SQLite triggers."""
         return conn.execute("SELECT revision FROM rating_revision WHERE singleton = 1").fetchone()[0]
 
     def snapshot(self, conn):
-        # The caller's read transaction pins both the revision and the rating rows.
+        """Return a `FreeHourRecommender` matching `conn`'s active read-transaction revision."""
+        # Caller must hold an open transaction so `revision` and `all_ratings(conn)` match.
         revision = self._revision(conn)
         with self._lock:
             if revision == self.revision:
                 return self.recommender
-            updated = copy(self.recommender)  # features are fixed; update_ratings replaces fitted arrays
+            # Shallow-copy reuses immutable `ItemFeatures` TF-IDF matrices while `update_ratings`
+            # replaces the fitted collaborative-filtering and popularity arrays.
+            updated = copy(self.recommender)
             updated.update_ratings(db.all_ratings(conn))
             if revision > self.revision:
                 self.revision, self.recommender = revision, updated
@@ -70,6 +84,7 @@ class Engine:
 
 
 def create_app(db_path=None, synthetic_users=300):
+    """Application factory: initialise SQLite, fit the initial engine, and register routes."""
     app = Flask(__name__, static_folder=str(PACKAGE_DIR / "static"), static_url_path="/static")
     app.json.sort_keys = False
     app.json.ensure_ascii = False
@@ -80,25 +95,29 @@ def create_app(db_path=None, synthetic_users=300):
     engine = Engine(app.config["DB_PATH"], vocab)
     app.extensions["freehour"] = engine
 
-    # ------------------------------------------------------------ plumbing
+    # ------------------------------------------------------------ request lifecycle & security plumbing
     def conn():
+        """Open (or reuse) the request-scoped SQLite connection against the existing database file."""
         if "conn" not in g:
             g.conn = db.connect(app.config["DB_PATH"], existing=True)
         return g.conn
 
     @app.teardown_appcontext
     def close_connection(_exc):
-        # Closing rolls back uncommitted writes after an exception, including a failed commit.
+        """Close the request's SQLite connection, implicitly rolling back any uncommitted work."""
         c = g.pop("conn", None)
         if c is not None:
             c.close()
 
     @app.before_request
     def prepare_api_request():
+        """Enforce CSRF headers, start consistent read snapshots, and check cross-tab account headers."""
         if not request.path.startswith("/api/"):
             return
         if request.method in ("POST", "PUT", "DELETE") and request.headers.get(CSRF_HEADER) != "1":
             return error("Missing request header", 403)
+        # Start a deferred read transaction for read-only calls (including POST /api/recommendations)
+        # so multi-query profile/model reads observe one consistent SQLite snapshot.
         if request.method in ("GET", "HEAD") or request.endpoint == "recommendations":
             conn().execute("BEGIN")
         if request.method in ("GET", "HEAD") and request.headers.get("X-FreeHour-Account") is not None:
@@ -106,6 +125,7 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.after_request
     def security_headers(resp):
+        """Attach anti-caching directives on API responses and strict browser security headers everywhere."""
         if request.path.startswith("/api/"):
             resp.cache_control.no_store = True
         resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -118,9 +138,11 @@ def create_app(db_path=None, synthetic_users=300):
         return resp
 
     def error(message, status=400):
+        """Format a uniform `{"error": message}` JSON response with the given HTTP status."""
         return jsonify({"error": message}), status
 
     def body():
+        """Parse the request body as a top-level JSON object (`dict`), rejecting scalars, arrays, or deep nesting."""
         if not request.get_data():
             return {}
         try:
@@ -132,6 +154,7 @@ def create_app(db_path=None, synthetic_users=300):
         return data
 
     def text_field(data, key):
+        """Extract `data[key]` as a valid UTF-8 string (rejecting lone UTF-16 surrogates)."""
         value = data.get(key, "")
         if not isinstance(value, str):
             raise BadRequest(f"{key} must be text")
@@ -142,6 +165,7 @@ def create_app(db_path=None, synthetic_users=300):
         return value
 
     def whole_number(value):
+        """Coerce ints, integral finite floats, or base-10 digit strings to `int`; reject booleans and fractions."""
         if isinstance(value, bool):
             return None
         if isinstance(value, int):
@@ -153,21 +177,25 @@ def create_app(db_path=None, synthetic_users=300):
         return None
 
     def current_user_id():
+        """Resolve the authenticated user ID from the session cookie, or `None` if anonymous/expired."""
         return auth.user_id_for(conn(), request.cookies.get(COOKIE))
 
     def account_conflict(uid):
-        # An older tab may keep displaying one account after another tab replaces its cookie.
+        """Return HTTP 409 if the browser tab's `X-FreeHour-Account` disagrees with the active session cookie."""
+        # Prevents a stale tab from reading, exporting, or mutating another account after cookie replacement.
         expected = request.headers.get("X-FreeHour-Account")
         if expected is not None and expected != str(uid):
             return jsonify({"code": "account_changed",
                             "error": "The account changed in another tab. Reload and try again."}), 409
 
     def login_required(view):
+        """Authenticate the caller and wrap mutating views in a `BEGIN IMMEDIATE` transaction."""
         @wraps(view)
         def wrapper(*args, **kwargs):
             c = conn()
             if not c.in_transaction:
-                # Keep identity checks and read-modify-write changes in one transaction.
+                # Acquire a reserved write lock up front so session checks and subsequent
+                # read-modify-write mutations execute atomically without mid-flight `SQLITE_BUSY`.
                 c.execute("BEGIN IMMEDIATE")
             uid = current_user_id()
             if uid is None:
@@ -186,6 +214,7 @@ def create_app(db_path=None, synthetic_users=300):
         return wrapper
 
     def with_session(payload, user_id, status=200):
+        """Rotate the caller's session token, commit the transaction, and set an `HttpOnly` cookie."""
         auth.end_session(conn(), request.cookies.get(COOKIE))
         token = auth.create_session(conn(), user_id)
         conn().commit()
@@ -195,16 +224,19 @@ def create_app(db_path=None, synthetic_users=300):
                         httponly=True, secure=request.is_secure, samesite="Lax")
         return resp
 
-    # ------------------------------------------------------------ helpers
+    # ------------------------------------------------------------ user profile & state helpers
     def user_row(uid):
+        """Fetch the raw `users` row for `uid` (or `None` when `uid` is missing)."""
         return conn().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
 
     def public_user(row):
+        """Project a `users` row into client-safe JSON fields (omitting password hash and salt)."""
         return {"id": row["id"], "username": row["username"], "onboarded": bool(row["onboarded"]),
                 "personalised": bool(row["personalised"]), "prefs": json.loads(row["prefs"]),
                 "demo": row["id"] == engine.demo_id}
 
     def profile(uid):
+        """Assemble `uid`'s `UserProfile` for the recommender, honouring the personalisation switch."""
         c = conn()
         row = user_row(uid)
         if not row["personalised"]:
@@ -214,6 +246,7 @@ def create_app(db_path=None, synthetic_users=300):
             "SELECT activity_id, rating FROM ratings WHERE user_id = ?", (uid,))}
         feedback = {}
         for r in c.execute("SELECT activity_id, reaction, saved FROM reactions WHERE user_id = ?", (uid,)):
+            # Explicit like/dislike takes precedence over a passive bookmark when mapping to implicit ratings.
             if r["reaction"]:
                 feedback[r["activity_id"]] = r["reaction"]
             elif r["saved"]:
@@ -222,6 +255,7 @@ def create_app(db_path=None, synthetic_users=300):
                            prefs=json.loads(row["prefs"]), personalised=bool(row["personalised"]))
 
     def states(uid):
+        """Return `{activity_id: {"reaction", "saved", "rating"}}` for all items interacted with by `uid`."""
         out = {}
         if uid is None:
             return out
@@ -232,27 +266,36 @@ def create_app(db_path=None, synthetic_users=300):
         return out
 
     def model():
+        """Return the request-cached `FreeHourRecommender` snapshot."""
         if "model" not in g:
             g.model = engine.snapshot(conn())
         return g.model
 
     def stats_for(aid):
+        """Return aggregate rating count and rounded mean for activity `aid` from the cached model."""
         rec = model()
         k = rec.features.index[aid]
         count = int(rec.rating_count[k])
         return {"ratings": count, "average": round(float(rec.average_rating[k]), 2) if count else None}
 
     def with_state(activity, st):
+        """Decorate a catalogue activity dict with the caller's interaction `state` and aggregate `stats`."""
         empty = {"reaction": None, "saved": False, "rating": None}
         return {**activity, "state": st.get(activity["id"], empty), "stats": stats_for(activity["id"])}
 
     def effective_tags(uid):
-        """Apply current feedback to selected weights, then clip the result once."""
+        """Compute effective tag weights by applying current reactions/ratings onto baseline selections.
+
+        Design note (v4): `user_tags` stores only raw user-chosen baselines (`quiz` / `manual`)
+        and explicit deletions (`removed`). Feedback deltas (`±TAG_STEP` per reaction and
+        `(rating - 3) * 0.05` per user rating) are summed dynamically and clipped once to `[0, 1]`,
+        ensuring undos and rating edits are order-independent and reversible even at the bounds.
+        """
         c = conn()
         stored = [dict(r) for r in c.execute(
             "SELECT tag, weight, source FROM user_tags WHERE user_id = ?", (uid,))]
         removed = {r["tag"] for r in stored if r["source"] == "removed"}
-        # Legacy 'feedback' rows are inferred values, not user-selected baselines.
+        # Ignore any legacy `feedback` rows; only `quiz` and `manual` rows act as baseline anchors.
         tags = {r["tag"]: r for r in stored if r["source"] in ("quiz", "manual")}
         adjustments = [(r["activity_id"], TAG_STEP if r["reaction"] == "like" else -TAG_STEP)
                        for r in c.execute(
@@ -271,14 +314,21 @@ def create_app(db_path=None, synthetic_users=300):
                       key=lambda r: (-r["weight"], r["tag"]))
 
     def activity_or_404(aid):
+        """Look up `aid` (after whole-number coercion) in the in-memory catalogue index."""
         return engine.by_id.get(whole_number(aid))
 
-    # ------------------------------------------------------------ pages
+    # ------------------------------------------------------------ frontend shell & offline evaluation assets
     @app.get("/")
     def index():
         return send_from_directory(app.static_folder, "index.html")
 
     def evaluation_results():
+        """Load and validate `evaluation/results/metrics.json` and its chart manifest.
+
+        Returns `(metrics_dict_or_None, valid_chart_names, artifact_dir, status)` where
+        `status` is `'ready'`, `'missing'`, or `'unavailable'`. Invalid or corrupt reports
+        degrade gracefully so live database statistics on `/api/insights` remain accessible.
+        """
         metrics_file = RESULTS_DIR / "metrics.json"
         try:
             with metrics_file.open(encoding="utf-8") as source:
@@ -292,8 +342,8 @@ def create_app(db_path=None, synthetic_users=300):
             metrics = json.loads(raw)
             if not isinstance(metrics, dict):
                 raise ValueError("Expected an evaluation object")
-            # Flask and browsers disagree on non-finite floats. Reject such reports
-            # here so the live dataset statistics can still be read as valid JSON.
+            # Standard JSON forbids NaN/Infinity and lone surrogates; re-serialise with
+            # `allow_nan=False` to guarantee browsers can parse the response cleanly.
             json.dumps(metrics, allow_nan=False, ensure_ascii=False).encode("utf-8")
             rows = metrics.get("algorithms", [])
             fields = ("precision@10", "recall@10", "ndcg@10", "hit_rate@10", "coverage", "diversity", "novelty")
@@ -306,7 +356,7 @@ def create_app(db_path=None, synthetic_users=300):
             if rows and not any(row.get(field) is not None for row in rows for field in fields):
                 raise ValueError("Evaluation contains no comparison metrics")
             directory = artifact_directory(RESULTS_DIR, metrics)
-            # Historical reports store charts beside metrics.json, without a manifest.
+            # Legacy flat reports omitted `"charts"` and placed PNGs alongside `metrics.json`.
             declared = metrics.get("charts", PUBLIC_CHARTS)
             if not isinstance(declared, (list, tuple)):
                 raise ValueError("Invalid chart manifest")
@@ -318,6 +368,7 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.get("/insights/<name>")
     def insight_file(name):
+        """Serve a whitelisted chart PNG or `metrics.json` from the active published evaluation."""
         if name not in (*PUBLIC_CHARTS, "metrics.json"):
             return error("Not found", 404)
         metrics, charts, directory, _ = evaluation_results()
@@ -331,10 +382,11 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.get("/insights/<generation>/<name>")
     def archived_chart(generation, name):
+        """Serve a chart PNG pinned to a specific immutable `run-<hex>` evaluation directory."""
         if name not in PUBLIC_CHARTS:
             return error("Not found", 404)
-        # Published run directories are immutable. An open tab can finish fetching
-        # its figures after a newer evaluation becomes current.
+        # Allows an already-open Insights tab to finish loading lazy `<img>` figures even
+        # if a newer evaluation run atomically updates `results/metrics.json` in the meantime.
         try:
             directory = artifact_directory(RESULTS_DIR, {"artifact_directory": generation})
             with (directory / "metrics.json").open(encoding="utf-8") as source:
@@ -346,9 +398,10 @@ def create_app(db_path=None, synthetic_users=300):
             return error("Not found", 404)
         return send_from_directory(directory, name)
 
-    # ------------------------------------------------------------ accounts
+    # ------------------------------------------------------------ authentication & account sessions
     @app.post("/api/register")
     def register():
+        """Create a new personal account (starting with `personalised = 0` until onboarding opt-in)."""
         data = body()
         username, password = text_field(data, "username").strip(), text_field(data, "password")
         if not USERNAME_RE.match(username):
@@ -368,18 +421,20 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.post("/api/login")
     def login():
+        """Authenticate a non-synthetic account with timing-equalised password checks and lockout throttling."""
         data = body()
         username, password = text_field(data, "username").strip(), text_field(data, "password")
         c = conn()
         row = c.execute("SELECT * FROM users WHERE username = ? AND is_synthetic = 0", (username,)).fetchone()
         if row is None:
-            # Keep the cost of a failed login comparable without storing unknown usernames.
+            # Spend comparable PBKDF2 CPU time on unknown usernames to reduce timing side-channels.
             auth.hash_password(password, "00" * 16)
             return error("Wrong username or password", 401)
         if auth.is_locked(c, row["id"]):
             return error("Too many attempts. Please wait five minutes and try again.", 429)
+        # Run CPU-intensive PBKDF2 *before* taking `BEGIN IMMEDIATE` so slow hashing never blocks
+        # other writers, then re-read account existence and lockout status inside the write lock.
         matches = auth.verify_password(password, row["password_hash"], row["salt"])
-        # Hash outside the writer lock; a parallel failure or deletion may have completed.
         c.execute("BEGIN IMMEDIATE")
         row = user_row(row["id"])
         if row is None:
@@ -395,6 +450,7 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.post("/api/demo")
     def demo_login():
+        """Sign in to the shared demonstration profile if present in this database."""
         conn().execute("BEGIN IMMEDIATE")
         row = user_row(engine.demo_id)
         if row is None:
@@ -403,6 +459,7 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.post("/api/logout")
     def logout():
+        """Invalidate the active server-side session row and clear the session cookie."""
         conn().execute("BEGIN IMMEDIATE")
         uid = current_user_id()
         if uid is not None:
@@ -418,11 +475,13 @@ def create_app(db_path=None, synthetic_users=300):
     @app.get("/api/me")
     @login_required
     def me():
+        """Return the currently authenticated user's public account summary."""
         return jsonify({"user": public_user(user_row(g.uid))})
 
-    # ------------------------------------------------------------ metadata
+    # ------------------------------------------------------------ bootstrap metadata & onboarding
     @app.get("/api/meta")
     def meta():
+        """Return startup vocabulary, onboarding sample cards, Wuhan time/season defaults, and session user."""
         now_ctx = Context.from_dict({})
         row = user_row(current_user_id())
         return jsonify({
@@ -437,6 +496,7 @@ def create_app(db_path=None, synthetic_users=300):
     @app.post("/api/onboarding")
     @login_required
     def onboarding():
+        """Persist explicit personalisation consent and optional initial tags, preferences, and ratings."""
         data = body()
         known = set(vocab["tags"])
         tags = data.get("tags", [])
@@ -467,6 +527,7 @@ def create_app(db_path=None, synthetic_users=300):
                 return error("Ratings must contain activity IDs and whole numbers from 1 to 5")
             clean_ratings[activity["id"]] = rating
         consent = data["consent"]
+        # Privacy guardrail: reject profile signals unless the user explicitly opted into personalisation.
         if not consent and (tags or prefs or ratings):
             return error("Choose personalisation before submitting interests, preferences or ratings")
         clean_prefs = {
@@ -484,14 +545,16 @@ def create_app(db_path=None, synthetic_users=300):
                       (g.uid, aid, value, db.now()))
         return jsonify({"user": public_user(user_row(g.uid))})
 
-    # ------------------------------------------------------------ activities
+    # ------------------------------------------------------------ catalogue, recommendations & feedback
     @app.get("/api/activities")
     def activities():
+        """Return the full activity catalogue enriched with aggregate stats and caller state."""
         st = states(current_user_id())
         return jsonify({"activities": [with_state(a, st) for a in engine.activities]})
 
     @app.get("/api/activities/<int:aid>")
     def activity(aid):
+        """Return a single activity by ID with aggregate stats and caller state."""
         a = activity_or_404(aid)
         if a is None:
             return error("Activity not found", 404)
@@ -500,6 +563,7 @@ def create_app(db_path=None, synthetic_users=300):
     @app.post("/api/recommendations")
     @login_required
     def recommendations():
+        """Generate up to 6 context-filtered, diversified, and explained activity recommendations."""
         data = body()
         try:
             ctx = Context.from_dict(data.get("context"), strict=True)
@@ -522,6 +586,7 @@ def create_app(db_path=None, synthetic_users=300):
     @app.post("/api/feedback")
     @login_required
     def feedback():
+        """Apply an idempotent reaction (`like`/`unlike`/`dislike`/`undislike`) or bookmark (`save`/`unsave`)."""
         data = body()
         a = activity_or_404(data.get("activity_id"))
         action = data.get("action")
@@ -531,6 +596,7 @@ def create_app(db_path=None, synthetic_users=300):
         row = c.execute("SELECT reaction, saved FROM reactions WHERE user_id = ? AND activity_id = ?",
                         (g.uid, a["id"])).fetchone()
         reaction, saved = (row["reaction"], row["saved"]) if row else (None, 0)
+        # Reaction and bookmark state occupy the same row but transition independently.
         if action == "like" and reaction != "like":
             reaction = "like"
         elif action == "dislike" and reaction != "dislike":
@@ -545,6 +611,7 @@ def create_app(db_path=None, synthetic_users=300):
             c.execute("INSERT OR REPLACE INTO reactions VALUES (?, ?, ?, ?, ?)",
                       (g.uid, a["id"], reaction, saved, db.now()))
         else:
+            # Remove rows where both reaction and bookmark have been cleared so exports stay clean.
             c.execute("DELETE FROM reactions WHERE user_id = ? AND activity_id = ?", (g.uid, a["id"]))
         empty = {"reaction": None, "saved": False, "rating": None}
         return jsonify({"state": states(g.uid).get(a["id"], empty)})
@@ -552,6 +619,7 @@ def create_app(db_path=None, synthetic_users=300):
     @app.post("/api/ratings")
     @login_required
     def rate():
+        """Create or update an explicit 1..5 star rating and return refreshed activity statistics."""
         data = body()
         a = activity_or_404(data.get("activity_id"))
         value = whole_number(data.get("rating"))
@@ -566,14 +634,16 @@ def create_app(db_path=None, synthetic_users=300):
     @app.delete("/api/ratings/<int:aid>")
     @login_required
     def unrate(aid):
+        """Delete the caller's explicit rating for activity `aid`."""
         if aid not in engine.by_id:
             return error("Activity not found", 404)
         c = conn()
         c.execute("DELETE FROM ratings WHERE user_id = ? AND activity_id = ?", (g.uid, aid))
         return jsonify({"ok": True})
 
-    # ------------------------------------------------------------ profile and privacy
+    # ------------------------------------------------------------ profile management & privacy controls
     def profile_response():
+        """Build the full Profile page payload (effective tags, tombstoned tags, saved, liked, disliked, rated)."""
         c = conn()
         tags = [dict(r) for r in c.execute(
             "SELECT tag, weight, source FROM user_tags WHERE user_id = ? ORDER BY weight DESC, tag", (g.uid,))]
@@ -597,6 +667,7 @@ def create_app(db_path=None, synthetic_users=300):
     @app.put("/api/profile/tags")
     @login_required
     def put_tag():
+        """Add, restore, or re-weight an interest tag with `source = 'manual'` (clamped to `[0.05, 1.0]`)."""
         data = body()
         tag = data.get("tag")
         try:
@@ -617,15 +688,16 @@ def create_app(db_path=None, synthetic_users=300):
     @app.delete("/api/profile/tags/<tag>")
     @login_required
     def delete_tag(tag):
+        """Tombstone `tag` with `source = 'removed'` so subsequent likes/ratings never silently re-add it."""
         if tag not in vocab["tags"]:
             return error("Unknown tag", 404)
-        # Kept as 'removed' so that later feedback never silently re-adds it.
         conn().execute("INSERT OR REPLACE INTO user_tags VALUES (?, ?, 0, 'removed')", (g.uid, tag))
         return profile_response()
 
     @app.put("/api/profile/settings")
     @login_required
     def settings():
+        """Toggle personalisation on or off without discarding the user's saved history."""
         data = body()
         if "personalised" in data:
             if not isinstance(data["personalised"], bool):
@@ -637,6 +709,7 @@ def create_app(db_path=None, synthetic_users=300):
     @app.get("/api/profile/export")
     @login_required
     def export():
+        """Export all user-owned account, tag, rating, and reaction records as a downloadable JSON file."""
         c = conn()
         row = user_row(g.uid)
         payload = {
@@ -661,19 +734,21 @@ def create_app(db_path=None, synthetic_users=300):
     @app.delete("/api/profile")
     @login_required
     def delete_account():
+        """Permanently erase a personal account and all linked rows via `ON DELETE CASCADE`."""
         if g.uid == engine.demo_id:
             return error("The shared demo account cannot be deleted", 403)
         if body().get("confirm") != "DELETE":
             return error('Send {"confirm": "DELETE"} to delete your account')
         c = conn()
-        c.execute("DELETE FROM users WHERE id = ?", (g.uid,))  # foreign keys cascade to account-owned rows
+        c.execute("DELETE FROM users WHERE id = ?", (g.uid,))  # Cascades to tags, ratings, reactions, sessions, lockouts
         resp = jsonify({"deleted": True})
         resp.delete_cookie(COOKIE, secure=request.is_secure, httponly=True, samesite="Lax")
         return resp
 
-    # ------------------------------------------------------------ insights
+    # ------------------------------------------------------------ dataset insights & error handlers
     @app.get("/api/insights")
     def insights():
+        """Return live dataset breakdowns (separating synthetic, demo, and real users) plus offline evaluation results."""
         c = conn()
         dataset = summary(engine.activities, vocab)
         dataset["synthetic_users"] = c.execute("SELECT COUNT(*) FROM users WHERE is_synthetic = 1").fetchone()[0]
@@ -703,10 +778,12 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.errorhandler(sqlite3.OperationalError)
     def database_error(exc):
+        """Translate transient SQLite lock contention or missing-file errors into structured HTTP 503 responses."""
         code = getattr(exc, "sqlite_errorcode", 0) & 0xff
+        # SQLITE_BUSY (5) / SQLITE_LOCKED (6): ask the client to retry after 1 second.
         if code in (5, 6) or str(exc) in ("database is locked", "database table is locked"):
             return jsonify({"error": "The database is busy. Please try again."}), 503, {"Retry-After": "1"}
-        # Python 3.10 exposes SQLite error messages without sqlite_errorcode.
+        # SQLITE_CANTOPEN (14); also match message text because Python 3.10 lacks `sqlite_errorcode`.
         if code == 14 or str(exc) == "unable to open database file":
             app.logger.error("FreeHour could not open its existing database", exc_info=True)
             return error("Storage is unavailable. Check that the application drive and database are accessible.", 503)
@@ -715,14 +792,14 @@ def create_app(db_path=None, synthetic_users=300):
 
     @app.errorhandler(MethodNotAllowed)
     def method_not_allowed(exc):
-        result = exc.get_response()  # Preserve the protocol's Allow header.
+        result = exc.get_response()  # Retain Werkzeug's RFC-compliant `Allow` response header.
         result.set_data(app.json.dumps({"error": "This method is not supported for this URL"}))
         result.mimetype = "application/json"
         return result
 
     @app.errorhandler(InternalServerError)
     def server_error(exc):
-        # Flask logs unexpected exceptions and passes their sanitized wrapper here.
+        # Flask logs the underlying traceback and passes a generic `InternalServerError` wrapper here.
         return error("The request could not be completed. Check the server log and try again.", 500)
 
     @app.errorhandler(404)

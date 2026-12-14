@@ -248,7 +248,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--gold); outline-offs
 .more-row { display: flex; justify-content: center; margin-top: 1.6rem; }
 
 /* ---------- Explore ---------- */
-.explore-tools { display: grid; grid-template-columns: minmax(220px, 360px) 1fr auto; gap: 1rem; align-items: end; padding: 0.6rem 1.2rem 1rem; margin-bottom: 1.2rem; }
+.explore-tools { display: grid; grid-template-columns: minmax(220px, 360px) 1fr auto auto; gap: 1rem; align-items: end; padding: 0.6rem 1.2rem 1rem; margin-bottom: 1.2rem; }
 .explore-tools .uv-field { margin: 14px 0 6px; }
 select.select {
   appearance: none; background: rgba(255, 255, 255, 0.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23b4b9d8' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 0.8rem center;

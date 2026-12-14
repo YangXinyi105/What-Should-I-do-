@@ -1,8 +1,9 @@
-"""Loading and validating the FreeHour activity catalogue.
+"""Loading, parsing, and validating the FreeHour activity catalogue.
 
-The catalogue lives in data/activities.csv so that non-programmers can edit it
-in a spreadsheet. Every row is checked against the controlled vocabulary in
-data/tags.json; run `python -m freehour.catalogue` before committing changes.
+The activity dataset is maintained in `data/activities.csv` so non-programmers
+can edit rows in a spreadsheet, while `data/tags.json` defines the controlled
+tag groups and category metadata. Run `python -m freehour.catalogue` to check
+both files for structural, vocabulary, and domain-rule errors before committing.
 """
 import csv
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).parent / "data"
 
+# Controlled domain vocabularies shared across validation, feature encoding, and context filtering.
 TIMES = ("morning", "afternoon", "evening", "night")
 COMPANY = ("solo", "friends", "date", "family")
 SEASONS = ("spring", "summer", "autumn", "winter")
@@ -19,21 +21,24 @@ WEATHER = ("sunny", "cloudy", "rainy", "hot", "cold")
 AVOIDABLE_WEATHER = ("rainy", "hot", "cold")
 SETTINGS = ("indoor", "outdoor", "either")
 LOCATIONS = ("campus", "nearby", "home", "city", "daytrip")
+
+# Required CSV schema and typed column subsets.
 FIELDS = ("id", "title", "emoji", "category", "tags", "cost_cny", "duration_min", "setting",
           "energy", "social", "times", "seasons", "avoid_weather", "location", "accessible",
           "eco", "screen", "description")
 INTEGER_FIELDS = ("id", "cost_cny", "duration_min", "energy")
 BOOLEAN_FIELDS = ("accessible", "eco", "screen")
 
-# Shorthands allowed in the CSV so rows stay readable.
+# CSV shorthands expanded at load time so multi-value cells stay concise in spreadsheets.
 _EXPAND = {"social": ("any", COMPANY), "times": ("any", TIMES), "seasons": ("all", SEASONS)}
 
 
 def load_vocabulary(path=None):
-    """Validate both the model's tag identifiers and the UI's display metadata."""
+    """Load `tags.json`, validating tag uniqueness, group metadata, and category hex colours."""
     source = Path(path or DATA_DIR / "tags.json")
 
     def unique_keys(pairs):
+        # Reject duplicate object keys that standard `json.load` would silently overwrite.
         fields = {}
         for key, value in pairs:
             if key in fields:
@@ -44,6 +49,7 @@ def load_vocabulary(path=None):
     def label(value):
         return isinstance(value, str) and bool(value.strip())
 
+    # `utf-8-sig` tolerates BOM headers added by Windows editors and spreadsheet exports.
     with source.open(encoding="utf-8-sig") as stream:
         try:
             vocab = json.load(stream, object_pairs_hook=unique_keys)
@@ -78,10 +84,12 @@ def load_vocabulary(path=None):
 
 
 def _split(value):
+    """Split a semicolon-delimited CSV cell into non-empty trimmed tokens."""
     return [v.strip() for v in value.split(";") if v.strip()]
 
 
 def _parse_row(row):
+    """Convert one raw `csv.DictReader` row into a typed, JSON-serialisable activity dict."""
     for field in FIELDS:
         if not isinstance(row.get(field), str):
             raise ValueError(f"missing value for {field}")
@@ -118,7 +126,7 @@ def _parse_row(row):
 
 
 def load_activities(path=None):
-    """Read the catalogue CSV into a list of plain dicts (JSON-friendly)."""
+    """Read `activities.csv` into a list of typed activity dicts, reporting exact CSV line numbers on error."""
     with open(path or DATA_DIR / "activities.csv", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f, strict=True)
         try:
@@ -128,6 +136,7 @@ def load_activities(path=None):
             activities = []
             for row in reader:
                 try:
+                    # `DictReader` stores trailing unheaded columns under the `None` key.
                     if None in row:
                         raise ValueError("more values than header columns")
                     activities.append(_parse_row(row))
@@ -139,7 +148,7 @@ def load_activities(path=None):
 
 
 def cost_band(cost):
-    """0 = free, 1 = up to 50 CNY, 2 = up to 150 CNY, 3 = more."""
+    """Map CNY price to ordinal cost band: 0 = free, 1 = <=50, 2 = <=150, 3 = >150."""
     if cost == 0:
         return 0
     if cost <= 50:
@@ -150,7 +159,10 @@ def cost_band(cost):
 
 
 def validate(activities, vocab):
-    """Return a list of human-readable problems; an empty list means valid."""
+    """Validate parsed activities against schema types, controlled vocabularies, and domain rules.
+
+    Returns a list of human-readable problem descriptions (empty when valid).
+    """
     problems = []
     if not activities:
         return ["catalogue must contain at least one activity"]
@@ -165,6 +177,7 @@ def validate(activities, vocab):
             problems.append(f"row {row_number}: missing fields {', '.join(missing)}")
             continue
         where = f"row id={a['id']} ({a['title']})"
+        # Use exact `type(...) is expected` so `bool` (a subclass of `int`) cannot pass as an integer.
         types_valid = True
         for field in FIELDS:
             expected = (int if field in INTEGER_FIELDS else bool if field in BOOLEAN_FIELDS
@@ -218,6 +231,7 @@ def validate(activities, vocab):
         for field in ("social", "times", "seasons"):
             if not a[field]:
                 problems.append(f"{where}: {field} must not be empty")
+        # Safety invariant: strictly outdoor activities must declare rain avoidance.
         if a["setting"] == "outdoor" and "rainy" not in a["avoid_weather"]:
             problems.append(f"{where}: outdoor activity should avoid rainy weather")
         if len(a["description"].strip()) < 30:
@@ -226,7 +240,7 @@ def validate(activities, vocab):
 
 
 def summary(activities, vocab):
-    """Small statistics block used by the Insights page and the README."""
+    """Compute aggregate catalogue counts displayed on the Insights page and CLI check."""
     per_category = {}
     tag_counts = {t: 0 for t in vocab["tags"]}
     for a in activities:
@@ -247,6 +261,7 @@ def summary(activities, vocab):
 
 
 def main():
+    """CLI entry point (`python -m freehour.catalogue`): validate data files and print summary."""
     try:
         vocabulary = load_vocabulary()
         items = load_activities()

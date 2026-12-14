@@ -188,6 +188,7 @@
   const cat = (key) => (state.meta && state.meta.categories[key]) || { label: key, colour: "#5fe3cc" };
   const duration = (m) => (m < 60 ? `${m} min` : m >= 600 ? "full day" : `${+(m / 60).toFixed(1)} h`);
   const cost = (c) => (c === 0 ? "Free" : `¥${c}`);
+  const BUDGET_LIMITS = [0, 50, 150];
   const SETTING = { indoor: "🏠 Indoor", outdoor: "🌳 Outdoor", either: "↔ In or out" };
   const ENERGY = { 1: "😌 Chill", 2: "🙂 Moderate", 3: "⚡ Active" };
 
@@ -484,7 +485,7 @@
     const panel = h("aside", { class: "glass context-panel", "aria-label": "Your situation" },
       h("p", { class: "eyebrow" }, "Right now"), h("h3", {}, "What’s your situation?"),
       group("Time available", "minutes", [{ value: 30, label: "30m" }, { value: 60, label: "1h" }, { value: 120, label: "2h" }, { value: 240, label: "4h" }, { value: 720, label: "Day" }]),
-      group("Budget", "budget", [{ value: 0, label: "Free" }, { value: 50, label: "¥50" }, { value: 150, label: "¥150" }, { value: 100000, label: "Any" }]),
+      group("Budget", "budget", [...BUDGET_LIMITS.map(value => ({ value, label: cost(value) })), { value: 100000, label: "Any" }]),
       group("Who with", "company", [{ value: "solo", label: "Solo" }, { value: "friends", label: "Friends" }, { value: "date", label: "Date" }, { value: "family", label: "Family" }]),
       group("Energy", "energy", [{ value: 1, label: "Chill" }, { value: 2, label: "Mid" }, { value: 3, label: "Active" }, { value: 0, label: "Any" }]),
       group("Weather", "weather", [{ value: "sunny", label: "☀️", title: "Sunny" }, { value: "cloudy", label: "☁️", title: "Cloudy" }, { value: "rainy", label: "🌧️", title: "Rainy" }, { value: "hot", label: "🥵", title: "Hot" }, { value: "cold", label: "🥶", title: "Cold" }]),
@@ -701,17 +702,32 @@
   async function viewExplore() {
     const data = await api("/api/activities");
     const all = data.activities;
-    let q = "", category = "all", sort = "rating";
     const search = field("Search activities", "search", "off");
     const catSelect = h("select", { class: "select", "aria-label": "Category" }, h("option", { value: "all" }, "All categories"),
       Object.entries(state.meta.categories).map(([k, c]) => h("option", { value: k }, c.label)));
+    const budgetSelect = h("select", { class: "select", "aria-label": "Budget" },
+      h("option", { value: "" }, "Any budget"),
+      BUDGET_LIMITS.map(value => h("option", { value }, value === 0 ? "Free" : `Up to ${cost(value)}`)));
     const sortSelect = h("select", { class: "select", "aria-label": "Sort by" }, h("option", { value: "rating" }, "Top rated"),
       h("option", { value: "short" }, "Shortest first"), h("option", { value: "cheap" }, "Cheapest first"), h("option", { value: "az" }, "A–Z"));
     const grid = h("div", { class: "mini-cards" });
     const count = h("p", { class: "count-note", "aria-live": "polite" });
+    const empty = h("div", { class: "glass panel empty", hidden: true },
+      h("h3", {}, "No matching activities"),
+      h("p", { class: "muted" }, "Try changing your search, category or budget."),
+      h("button", { type: "button", class: "btn-plain", onclick: () => {
+        search.input.value = "";
+        catSelect.value = "all";
+        budgetSelect.value = "";
+        draw();
+        search.input.focus();
+      } }, "Clear filters"));
 
     function draw() {
-      let items = all.filter((a) => (category === "all" || a.category === category) &&
+      const q = search.input.value.trim().toLowerCase();
+      const category = catSelect.value;
+      const maxCost = budgetSelect.value === "" ? Infinity : Number(budgetSelect.value);
+      const items = all.filter((a) => a.cost_cny <= maxCost && (category === "all" || a.category === category) &&
         (!q || a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || a.tags.some((t) => t.includes(q))));
       const by = {
         rating: (x, y) => (y.stats.average || 0) - (x.stats.average || 0),
@@ -719,8 +735,9 @@
         cheap: (x, y) => x.cost_cny - y.cost_cny,
         az: (x, y) => x.title.localeCompare(y.title),
       };
-      items = items.sort(by[sort]);
+      items.sort(by[sortSelect.value]);
       count.textContent = `${items.length} of ${all.length} activities`;
+      empty.hidden = items.length > 0;
       grid.replaceChildren(...items.map((a) => {
         const c = cat(a.category);
         return h("button", { type: "button", class: "mini-card", "data-activity-id": a.id, style: { "--cat": c.colour }, onclick: () => openActivity(a, () => {
@@ -732,13 +749,12 @@
           h("span", { class: "badge" }, a.state.saved ? "🔖" : "", a.stats.average ? ` ★${a.stats.average.toFixed(1)}` : ""));
       }));
     }
-    search.input.addEventListener("input", () => { q = search.input.value.trim().toLowerCase(); draw(); });
-    catSelect.addEventListener("change", () => { category = catSelect.value; draw(); });
-    sortSelect.addEventListener("change", () => { sort = sortSelect.value; draw(); });
+    search.input.addEventListener("input", draw);
+    [catSelect, budgetSelect, sortSelect].forEach(select => select.addEventListener("change", draw));
     draw();
     return h("div", {}, h("div", { class: "page-head" }, h("div", {}, h("p", { class: "eyebrow" }, "Catalogue"),
       h("h2", {}, `Explore all ${all.length} activities`))),
-      h("div", { class: "glass explore-tools" }, search.wrap, catSelect, sortSelect), count, grid);
+      h("div", { class: "glass explore-tools" }, search.wrap, catSelect, budgetSelect, sortSelect), count, empty, grid);
   }
 
   function openActivity(a, onChange) {

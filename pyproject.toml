@@ -1,0 +1,15 @@
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+# Start with stable correctness checks. Broader style rules can be enabled
+# incrementally without turning existing formatting into release blockers.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.coverage.run]
+source = ["freehour", "evaluation"]
+
+[tool.coverage.report]
+fail_under = 75
+show_missing = true
+skip_covered = true
