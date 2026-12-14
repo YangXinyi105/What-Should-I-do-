@@ -1,0 +1,325 @@
+{
+  "stats": {
+    "activities": 180,
+    "categories": 10,
+    "tags": 61,
+    "per_category": {
+      "outdoors": 20,
+      "sport": 20,
+      "culture": 20,
+      "food": 18,
+      "games": 18,
+      "social": 18,
+      "learning": 18,
+      "wellbeing": 16,
+      "creative": 18,
+      "community": 14
+    },
+    "tag_counts": {
+      "nature": 18,
+      "parks": 8,
+      "lakes": 7,
+      "hiking": 3,
+      "walking": 15,
+      "cycling": 1,
+      "photography": 24,
+      "sightseeing": 9,
+      "stargazing": 3,
+      "gardening": 4,
+      "running": 2,
+      "gym": 2,
+      "yoga": 3,
+      "swimming": 2,
+      "climbing": 1,
+      "ball-sports": 5,
+      "racket-sports": 2,
+      "dance": 4,
+      "martial-arts": 2,
+      "adventure": 10,
+      "museums": 5,
+      "history": 11,
+      "art": 9,
+      "theatre": 6,
+      "film": 5,
+      "music": 8,
+      "live-music": 2,
+      "architecture": 9,
+      "local-culture": 19,
+      "street-food": 9,
+      "cooking": 5,
+      "baking": 2,
+      "tea": 2,
+      "coffee": 4,
+      "dining": 5,
+      "board-games": 6,
+      "video-games": 5,
+      "puzzles": 12,
+      "coding": 5,
+      "tech": 12,
+      "escape-rooms": 1,
+      "nightlife": 8,
+      "karaoke": 1,
+      "meet-people": 25,
+      "shopping": 4,
+      "reading": 6,
+      "languages": 5,
+      "science": 10,
+      "writing": 5,
+      "workshops": 9,
+      "relaxing": 19,
+      "meditation": 8,
+      "spa": 3,
+      "self-care": 14,
+      "drawing": 3,
+      "crafts": 8,
+      "music-making": 5,
+      "diy": 7,
+      "volunteering": 11,
+      "animals": 5,
+      "environment": 9
+    },
+    "free": 85,
+    "indoor": 117,
+    "accessible": 131,
+    "eco": 172
+  },
+  "vocab": {
+    "version": "1.3",
+    "description": "Controlled vocabulary for FreeHour. Every activity tag must appear here; the validator rejects anything else.",
+    "groups": [
+      {
+        "name": "Outdoors & Nature",
+        "icon": "🌳",
+        "tags": [
+          "nature",
+          "parks",
+          "lakes",
+          "hiking",
+          "walking",
+          "cycling",
+          "photography",
+          "sightseeing",
+          "stargazing",
+          "gardening"
+        ]
+      },
+      {
+        "name": "Sport & Fitness",
+        "icon": "🏃",
+        "tags": [
+          "running",
+          "gym",
+          "yoga",
+          "swimming",
+          "climbing",
+          "ball-sports",
+          "racket-sports",
+          "dance",
+          "martial-arts",
+          "adventure"
+        ]
+      },
+      {
+        "name": "Arts & Culture",
+        "icon": "🎭",
+        "tags": [
+          "museums",
+          "history",
+          "art",
+          "theatre",
+          "film",
+          "music",
+          "live-music",
+          "architecture",
+          "local-culture"
+        ]
+      },
+      {
+        "name": "Food & Drink",
+        "icon": "🍜",
+        "tags": [
+          "street-food",
+          "cooking",
+          "baking",
+          "tea",
+          "coffee",
+          "dining"
+        ]
+      },
+      {
+        "name": "Games & Tech",
+        "icon": "🎲",
+        "tags": [
+          "board-games",
+          "video-games",
+          "puzzles",
+          "coding",
+          "tech",
+          "escape-rooms"
+        ]
+      },
+      {
+        "name": "Social",
+        "icon": "🎉",
+        "tags": [
+          "nightlife",
+          "karaoke",
+          "meet-people",
+          "shopping"
+        ]
+      },
+      {
+        "name": "Learning",
+        "icon": "📚",
+        "tags": [
+          "reading",
+          "languages",
+          "science",
+          "writing",
+          "workshops"
+        ]
+      },
+      {
+        "name": "Relax & Wellbeing",
+        "icon": "🫧",
+        "tags": [
+          "relaxing",
+          "meditation",
+          "spa",
+          "self-care"
+        ]
+      },
+      {
+        "name": "Creative & Making",
+        "icon": "🎨",
+        "tags": [
+          "drawing",
+          "crafts",
+          "music-making",
+          "diy"
+        ]
+      },
+      {
+        "name": "Community & Green",
+        "icon": "🌍",
+        "tags": [
+          "volunteering",
+          "animals",
+          "environment"
+        ]
+      }
+    ],
+    "categories": {
+      "outdoors": {
+        "label": "Outdoors & Nature",
+        "colour": "#2f9e44"
+      },
+      "sport": {
+        "label": "Sport & Fitness",
+        "colour": "#e8590c"
+      },
+      "culture": {
+        "label": "Arts & Culture",
+        "colour": "#c9972c"
+      },
+      "food": {
+        "label": "Food & Drink",
+        "colour": "#e07a5f"
+      },
+      "games": {
+        "label": "Games & Tech",
+        "colour": "#1c7ed6"
+      },
+      "social": {
+        "label": "Social",
+        "colour": "#f08c00"
+      },
+      "learning": {
+        "label": "Learning",
+        "colour": "#0c8599"
+      },
+      "wellbeing": {
+        "label": "Relax & Wellbeing",
+        "colour": "#5c940d"
+      },
+      "creative": {
+        "label": "Creative & Making",
+        "colour": "#d9485f"
+      },
+      "community": {
+        "label": "Community & Green",
+        "colour": "#2b8a3e"
+      }
+    },
+    "tags": [
+      "nature",
+      "parks",
+      "lakes",
+      "hiking",
+      "walking",
+      "cycling",
+      "photography",
+      "sightseeing",
+      "stargazing",
+      "gardening",
+      "running",
+      "gym",
+      "yoga",
+      "swimming",
+      "climbing",
+      "ball-sports",
+      "racket-sports",
+      "dance",
+      "martial-arts",
+      "adventure",
+      "museums",
+      "history",
+      "art",
+      "theatre",
+      "film",
+      "music",
+      "live-music",
+      "architecture",
+      "local-culture",
+      "street-food",
+      "cooking",
+      "baking",
+      "tea",
+      "coffee",
+      "dining",
+      "board-games",
+      "video-games",
+      "puzzles",
+      "coding",
+      "tech",
+      "escape-rooms",
+      "nightlife",
+      "karaoke",
+      "meet-people",
+      "shopping",
+      "reading",
+      "languages",
+      "science",
+      "writing",
+      "workshops",
+      "relaxing",
+      "meditation",
+      "spa",
+      "self-care",
+      "drawing",
+      "crafts",
+      "music-making",
+      "diy",
+      "volunteering",
+      "animals",
+      "environment"
+    ]
+  },
+  "rating_counts": [
+    519,
+    1669,
+    1809,
+    2336,
+    2172
+  ]
+}

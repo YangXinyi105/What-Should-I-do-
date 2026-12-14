@@ -130,6 +130,8 @@ def test_session_cookie_is_http_only(client):
     {"context": {"minutes": "1e309"}}, {"context": {"budget": "NaN"}},
     {"context": {"energy": []}}, {"context": {"adventurous": float("inf")}},
     {"context": {"accessible_only": "false"}}, {"context": {"company": {}}},
+    {"context": {"energy": 2.9}}, {"context": {"minutes": 59.9}},
+    {"context": {"typo_weather": "rainy"}},
     {"exclude": None}, {"exclude": {}}, {"exclude": [[1]]}, {"exclude": [True]},
 ])
 def test_recommendations_reject_invalid_nested_inputs(user, payload):
