@@ -1,12 +1,5 @@
-"""SQLite schema management, versioned file verification, atomic seeding, and rating queries.
+"""FreeHour's SQLite schema, setup and shared queries."""
 
-Database invariants:
-- `PRAGMA user_version = 4` and `PRAGMA application_id = 'FHR1'` identify a v4 FreeHour file.
-- Legacy v3 files (which persisted feedback-adjusted tag weights rather than raw baselines)
-  and foreign SQLite files are inspected read-only first and rejected without mutation.
-- Triggers on `ratings` increment `rating_revision` so all worker threads detect model updates,
-  including ratings removed via `ON DELETE CASCADE` when an account is deleted.
-"""
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -87,7 +80,7 @@ CREATE TRIGGER IF NOT EXISTS ratings_delete AFTER DELETE ON ratings
 BEGIN UPDATE rating_revision SET revision = revision + 1; END;
 """
 
-# 32-bit SQLite `application_id` tag ("FHR1") distinguishing FreeHour files from other SQLite databases.
+# SQLite stores this four-byte marker in the database header.
 APPLICATION_ID = int.from_bytes(b"FHR1", byteorder="big")
 CORE_TABLES = {"activities", "users", "user_tags", "ratings", "reactions", "sessions"}
 DEMO_USERNAME = "demo"
@@ -118,38 +111,42 @@ def init_db(path, synthetic_users=300):
     version = 0
     owner = 0
     if Path(path).exists():
-        # Inspect header pragmas and schema objects in read-only mode (`?mode=ro`) first
-        # so incompatible v3 or non-FreeHour files are never touched by a writer lock.
+        # Check the file read-only before opening it for writes.
         readonly = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
         try:
             readonly.execute("BEGIN")
             version = readonly.execute("PRAGMA user_version").fetchone()[0]
             owner = readonly.execute("PRAGMA application_id").fetchone()[0]
             objects = readonly.execute(
-                "SELECT name, type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
+                "SELECT name, type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
+            ).fetchall()
             tables = {name for name, kind in objects if kind == "table"}
         finally:
             readonly.close()
-        # Early v4 builds left `application_id` at 0; verify `CORE_TABLES` as well because
-        # `user_version = 4` alone could belong to an unrelated SQLite application.
-        if owner not in (0, APPLICATION_ID) or (version == 4 and not CORE_TABLES.issubset(tables)):
-            raise ValueError("Cannot identify a complete FreeHour database. The file was left unchanged. "
-                             "Check its location or restore a verified FreeHour backup.")
+        # Early v4 files have no application ID, so their core tables identify them.
+        if owner not in (0, APPLICATION_ID) or (
+            version == 4 and not CORE_TABLES.issubset(tables)
+        ):
+            raise ValueError(
+                "Cannot identify a complete FreeHour database. The file was left unchanged. "
+                "Check its location or restore a verified FreeHour backup."
+            )
         if version != 4 and (version != 0 or objects):
             raise ValueError(
                 f"Database version {version} cannot be opened by FreeHour v4. "
                 "The database was left unchanged. Use its original app version to read/export it, "
-                "or start v4 in a separate folder with a new database.")
+                "or start v4 in a separate folder with a new database."
+            )
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = connect(path)
     try:
-        # Step 1: Commit schema DDL and header pragmas atomically so an interrupted seed
-        # still leaves a valid empty v4 database rather than an unversioned partial schema.
+        # Commit the schema first. If seeding fails, the file is still a valid empty v4 database.
         set_version = "PRAGMA user_version = 4;" if version == 0 else ""
         set_owner = f"PRAGMA application_id = {APPLICATION_ID};" if owner == 0 else ""
-        conn.executescript(f"BEGIN IMMEDIATE;\n{SCHEMA}\n{set_version}\n{set_owner}\nCOMMIT;")
-        # Step 2: Acquire a serialized writer lock before checking `activities` so concurrent
-        # first-time worker startups seed the catalogue and synthetic users at most once.
+        conn.executescript(
+            f"BEGIN IMMEDIATE;\n{SCHEMA}\n{set_version}\n{set_owner}\nCOMMIT;"
+        )
+        # The write lock stops two first-time workers from seeding the same file.
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             if conn.execute("SELECT COUNT(*) FROM activities").fetchone()[0] == 0:
@@ -165,8 +162,10 @@ def _seed(conn, synthetic_users):
     problems = validate(activities, vocab)
     if problems:
         raise ValueError("Invalid activity catalogue:\n" + "\n".join(problems))
-    conn.executemany("INSERT INTO activities (id, data) VALUES (?, ?)",
-                     [(a["id"], json.dumps(a, ensure_ascii=False)) for a in activities])
+    conn.executemany(
+        "INSERT INTO activities (id, data) VALUES (?, ?)",
+        [(a["id"], json.dumps(a, ensure_ascii=False)) for a in activities],
+    )
 
     users, ratings = generate(activities, vocab["tags"], n_users=synthetic_users)
     stamp = now()
@@ -174,11 +173,13 @@ def _seed(conn, synthetic_users):
     for u in users:
         cur = conn.execute(
             "INSERT INTO users (username, is_synthetic, onboarded, prefs, created_at) VALUES (?, 1, 1, ?, ?)",
-            (u["username"], json.dumps({"persona": u["persona"]}), stamp))
+            (u["username"], json.dumps({"persona": u["persona"]}), stamp),
+        )
         ids[u["index"]] = cur.lastrowid
     conn.executemany(
         "INSERT INTO ratings (user_id, activity_id, rating, source, created_at) VALUES (?, ?, ?, 'synthetic', ?)",
-        [(ids[u], aid, r, stamp) for u, aid, r in ratings])
+        [(ids[u], aid, r, stamp) for u, aid, r in ratings],
+    )
     _create_demo_user(conn)
 
 
@@ -188,28 +189,52 @@ def _create_demo_user(conn):
     prefs = {"energy": 2, "setting": "any", "budget": "medium"}
     cur = conn.execute(
         "INSERT INTO users (username, password_hash, salt, onboarded, prefs, created_at) VALUES (?, ?, ?, 1, ?, ?)",
-        (DEMO_USERNAME, digest, salt, json.dumps(prefs), now()))
+        (DEMO_USERNAME, digest, salt, json.dumps(prefs), now()),
+    )
     uid = cur.lastrowid
-    tags = {"photography": 0.9, "nature": 0.8, "local-culture": 0.7, "street-food": 0.6,
-            "history": 0.5, "board-games": 0.5}
-    conn.executemany("INSERT INTO user_tags VALUES (?, ?, ?, 'quiz')",
-                     [(uid, t, w) for t, w in tags.items()])
+    tags = {
+        "photography": 0.9,
+        "nature": 0.8,
+        "local-culture": 0.7,
+        "street-food": 0.6,
+        "history": 0.5,
+        "board-games": 0.5,
+    }
+    conn.executemany(
+        "INSERT INTO user_tags VALUES (?, ?, ?, 'quiz')",
+        [(uid, t, w) for t, w in tags.items()],
+    )
     available = {row[0] for row in conn.execute("SELECT id FROM activities")}
-    # Seeded demo ratings are marked `synthetic` so `/api/insights` never counts them as real user data.
+    # Demo ratings are sample data and should not appear in the real-user total.
     ratings = {1: 5, 41: 5, 2: 5, 61: 4, 79: 4, 80: 4, 97: 2, 29: 2}
-    conn.executemany("INSERT INTO ratings VALUES (?, ?, ?, 'synthetic', ?)",
-                     [(uid, a, r, now()) for a, r in ratings.items() if a in available])
+    conn.executemany(
+        "INSERT INTO ratings VALUES (?, ?, ?, 'synthetic', ?)",
+        [(uid, a, r, now()) for a, r in ratings.items() if a in available],
+    )
     reactions = [(44, "like", 0), (106, "dislike", 0), (42, None, 1), (149, None, 1)]
-    conn.executemany("INSERT INTO reactions VALUES (?, ?, ?, ?, ?)",
-                     [(uid, a, react, saved, now()) for a, react, saved in reactions if a in available])
+    conn.executemany(
+        "INSERT INTO reactions VALUES (?, ?, ?, ?, ?)",
+        [
+            (uid, a, react, saved, now())
+            for a, react, saved in reactions
+            if a in available
+        ],
+    )
 
 
 def all_activities(conn):
     """Return all catalogue activities ordered deterministically by `id`."""
-    return [json.loads(r["data"]) for r in conn.execute("SELECT data FROM activities ORDER BY id")]
+    return [
+        json.loads(r["data"])
+        for r in conn.execute("SELECT data FROM activities ORDER BY id")
+    ]
 
 
 def all_ratings(conn):
     """Return all `(user_id, activity_id, rating)` tuples in deterministic order for model fitting."""
-    return [(r["user_id"], r["activity_id"], r["rating"])
-            for r in conn.execute("SELECT user_id, activity_id, rating FROM ratings ORDER BY user_id, activity_id")]
+    return [
+        (r["user_id"], r["activity_id"], r["rating"])
+        for r in conn.execute(
+            "SELECT user_id, activity_id, rating FROM ratings ORDER BY user_id, activity_id"
+        )
+    ]

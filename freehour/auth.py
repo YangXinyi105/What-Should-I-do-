@@ -1,20 +1,15 @@
-"""Password hashing, expiring cookie sessions, and per-account login throttling.
+"""Password hashing, cookie sessions and login throttling."""
 
-Security model:
-- Passwords are derived with PBKDF2-HMAC-SHA256 (200,000 iterations) and a 16-byte random salt.
-- Session tokens are random 256-bit URL-safe strings; only their SHA-256 digests are stored in SQLite.
-- Failed logins are tracked per account and trigger a temporary lockout after repeated failures.
-"""
 import hashlib
 import hmac
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-ITERATIONS = 200_000       # PBKDF2-HMAC-SHA256 work factor
-SESSION_DAYS = 7           # Fixed session lifetime in days
-MAX_FAILURES = 5           # Consecutive failed login attempts allowed per window
-LOCKOUT_SECONDS = 300      # 5-minute cooldown window for brute-force protection
+ITERATIONS = 200_000  # PBKDF2 work factor
+SESSION_DAYS = 7
+MAX_FAILURES = 5
+LOCKOUT_SECONDS = 300  # Five-minute lockout window
 
 
 def hash_password(password, salt_hex=None):
@@ -33,7 +28,7 @@ def verify_password(password, digest_hex, salt_hex):
 
 
 def _token_hash(token):
-    """Hash a raw session cookie token so database reads cannot leak live cookies."""
+    """Hash a session token before storing or looking it up."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
@@ -42,10 +37,15 @@ def create_session(conn, user_id):
     token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     expires = now + timedelta(days=SESSION_DAYS)
-    # Opportunistic sweep via `idx_sessions_expiry` reclaims abandoned browser sessions.
-    conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now.isoformat(timespec="seconds"),))
-    conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-                 (_token_hash(token), user_id, expires.isoformat(timespec="seconds")))
+    # Clear expired sessions while this connection already has write access.
+    conn.execute(
+        "DELETE FROM sessions WHERE expires_at <= ?",
+        (now.isoformat(timespec="seconds"),),
+    )
+    conn.execute(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+        (_token_hash(token), user_id, expires.isoformat(timespec="seconds")),
+    )
     return token
 
 
@@ -53,8 +53,10 @@ def user_id_for(conn, token):
     """Return the authenticated `user_id` for a non-expired session token, or `None`."""
     if not token:
         return None
-    row = conn.execute("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
-                       (_token_hash(token), datetime.now(timezone.utc).isoformat(timespec="seconds"))).fetchone()
+    row = conn.execute(
+        "SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+        (_token_hash(token), datetime.now(timezone.utc).isoformat(timespec="seconds")),
+    ).fetchone()
     return row["user_id"] if row else None
 
 
@@ -66,9 +68,13 @@ def end_session(conn, token):
 
 def is_locked(conn, user_id):
     """Return True if `user_id` has reached `MAX_FAILURES` within the active lockout window."""
-    return conn.execute(
-        "SELECT 1 FROM login_failures WHERE user_id = ? AND attempts >= ? AND first_failure > ?",
-        (user_id, MAX_FAILURES, time.time() - LOCKOUT_SECONDS)).fetchone() is not None
+    return (
+        conn.execute(
+            "SELECT 1 FROM login_failures WHERE user_id = ? AND attempts >= ? AND first_failure > ?",
+            (user_id, MAX_FAILURES, time.time() - LOCKOUT_SECONDS),
+        ).fetchone()
+        is not None
+    )
 
 
 def record_failure(conn, user_id):
@@ -79,7 +85,8 @@ def record_failure(conn, user_id):
            ON CONFLICT(user_id) DO UPDATE SET
                attempts = CASE WHEN first_failure <= ? THEN 1 ELSE attempts + 1 END,
                first_failure = CASE WHEN first_failure <= ? THEN excluded.first_failure ELSE first_failure END""",
-        (user_id, stamp, stamp - LOCKOUT_SECONDS, stamp - LOCKOUT_SECONDS))
+        (user_id, stamp, stamp - LOCKOUT_SECONDS, stamp - LOCKOUT_SECONDS),
+    )
 
 
 def clear_failures(conn, user_id):
