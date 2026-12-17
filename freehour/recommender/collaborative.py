@@ -66,6 +66,7 @@ class ItemCF:
             sim = np.where(denominator > 0, numerator / denominator, 0.0)
         co_counts = maskf.T @ maskf
         # Shrink similarities with tiny co-rater counts toward zero and keep only positive links.
+        # Prevents sparse item pairs with only 1-2 co-raters from dominating top-k neighbourhoods.
         sim *= co_counts / (co_counts + self.shrinkage)
         np.fill_diagonal(sim, 0.0)
         sim = np.clip(sim, 0.0, None)
