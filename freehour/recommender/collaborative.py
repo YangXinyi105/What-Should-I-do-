@@ -113,6 +113,7 @@ class ItemCF:
         """
         rated = [self.index[aid] for aid in user_ratings if aid in self.index]
         links = self.similarity[:, rated]
+        # Use an inclusive similarity floor (>= 0.15) so weak links cannot inflate CF confidence.
         valid = (links > 0) & (links >= min_sim)
         count = valid.sum(axis=1)
         strength = np.divide(links.sum(axis=1, where=valid), count,
