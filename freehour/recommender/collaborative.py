@@ -166,6 +166,7 @@ class MatrixFactorisation:
         self.Q = self.rng.normal(0, 0.1, (n_items, self.factors))
         for _ in range(self.epochs):
             for idx in self.rng.permutation(len(data)):
+                # Biased Funk-SVD residual: observed rating minus global, user, item, and latent terms.
                 u, i, r = int(data[idx, 0]), int(data[idx, 1]), data[idx, 2]
                 err = r - (self.mu + self.bu[u] + self.bi[i] + self.P[u] @ self.Q[i])
                 self.bu[u] += self.lr * (err - self.reg * self.bu[u])
