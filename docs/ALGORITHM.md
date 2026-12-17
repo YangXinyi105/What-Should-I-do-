@@ -28,6 +28,8 @@ n / (n + 10) for n co-raters, positive similarities only, keeping at most 30 pos
 The prediction is the user's damped mean plus the similarity-weighted average of their centred ratings. A biased
 matrix-factorisation model is implemented for comparison in the evaluation only.
 
+ItemCF is deployed in the live application because its item-item similarity matrix supports immediate predictions for new users without retraining, maintains full catalogue coverage alongside the fallback rules, and provides transparent item-to-item explanations via `best_reason()` ("Because you enjoyed ..."). `MatrixFactorisation` (biased Funk-SVD with 16 latent factors and ridge-regression fold-in for held-out users) is retained as an offline benchmark to evaluate accuracy–explainability and accuracy–coverage trade-offs across the three fixed simulation seeds.
+
 ## 4. Confidence-weighted hybrid (`recommender/hybrid.py`)
 
 Content (CB), collaborative predictions (CF) and Bayesian popularity (POP) are separately
