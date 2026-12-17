@@ -710,15 +710,32 @@
       BUDGET_LIMITS.map(value => h("option", { value }, value === 0 ? "Free" : `Up to ${cost(value)}`)));
     const sortSelect = h("select", { class: "select", "aria-label": "Sort by" }, h("option", { value: "rating" }, "Top rated"),
       h("option", { value: "short" }, "Shortest first"), h("option", { value: "cheap" }, "Cheapest first"), h("option", { value: "az" }, "A–Z"));
+    function flagFilter(label, key, value) {
+      const control = uvSwitch(false, draw, label);
+      const input = control.querySelector("input");
+      input.id = `explore-${key}`;
+      const row = h("div", { class: "toggle-row" }, h("label", { for: input.id }, label), control);
+      return { row, input, matches: activity => !input.checked || activity[key] === value };
+    }
+    const flags = [
+      flagFilter("Step-free", "accessible", true),
+      flagFilter("Screen-free", "screen", false),
+      flagFilter("Low-carbon", "eco", true),
+    ];
+    const filters = h("div", { class: "explore-flags", role: "group", "aria-labelledby": "explore-match" },
+      h("span", { id: "explore-match", class: "field-label" }, "Match all selected"),
+      flags.map(flag => flag.row),
+      h("small", { class: "muted" }, "Prices, step-free access and low-carbon labels are estimates. Check access with the venue before travelling."));
     const grid = h("div", { class: "mini-cards" });
     const count = h("p", { class: "count-note", "aria-live": "polite" });
     const empty = h("div", { class: "glass panel empty", hidden: true },
       h("h3", {}, "No matching activities"),
-      h("p", { class: "muted" }, "Try changing your search, category or budget."),
+      h("p", { class: "muted" }, "Try changing your search or removing a filter."),
       h("button", { type: "button", class: "btn-plain", onclick: () => {
         search.input.value = "";
         catSelect.value = "all";
         budgetSelect.value = "";
+        flags.forEach(flag => { flag.input.checked = false; });
         draw();
         search.input.focus();
       } }, "Clear filters"));
@@ -728,6 +745,7 @@
       const category = catSelect.value;
       const maxCost = budgetSelect.value === "" ? Infinity : Number(budgetSelect.value);
       const items = all.filter((a) => a.cost_cny <= maxCost && (category === "all" || a.category === category) &&
+        flags.every(flag => flag.matches(a)) &&
         (!q || a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || a.tags.some((t) => t.includes(q))));
       const by = {
         rating: (x, y) => (y.stats.average || 0) - (x.stats.average || 0),
@@ -754,7 +772,7 @@
     draw();
     return h("div", {}, h("div", { class: "page-head" }, h("div", {}, h("p", { class: "eyebrow" }, "Catalogue"),
       h("h2", {}, `Explore all ${all.length} activities`))),
-      h("div", { class: "glass explore-tools" }, search.wrap, catSelect, budgetSelect, sortSelect), count, empty, grid);
+      h("div", { class: "glass explore-tools" }, search.wrap, catSelect, budgetSelect, sortSelect, filters), count, empty, grid);
   }
 
   function openActivity(a, onChange) {

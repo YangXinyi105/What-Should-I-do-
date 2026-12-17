@@ -44,3 +44,6 @@ Codex assisted with the 4.1 review build, including code changes, regression tes
 In v4.2 the project implements the user-specified per-candidate confidence formula, with Codex assistance for integration, regression tests and the controlled comparison.
 
 Codex assisted with the Explore budget filter and its browser regression checks.
+
+Codex implemented the read-only catalogue impact review and the combined Explore filters, wrote the
+associated regression tests and documentation, and ran the local verification checks.
