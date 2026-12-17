@@ -66,6 +66,7 @@ class ItemCF:
             sim = np.where(denominator > 0, numerator / denominator, 0.0)
         co_counts = maskf.T @ maskf
         # Shrink similarities with tiny co-rater counts toward zero and keep only positive links.
+        # Prevents sparse item pairs with only 1-2 co-raters from dominating top-k neighbourhoods.
         sim *= co_counts / (co_counts + self.shrinkage)
         np.fill_diagonal(sim, 0.0)
         sim = np.clip(sim, 0.0, None)
@@ -112,6 +113,7 @@ class ItemCF:
         """
         rated = [self.index[aid] for aid in user_ratings if aid in self.index]
         links = self.similarity[:, rated]
+        # Use an inclusive similarity floor (>= 0.15) so weak links cannot inflate CF confidence.
         valid = (links > 0) & (links >= min_sim)
         count = valid.sum(axis=1)
         strength = np.divide(links.sum(axis=1, where=valid), count,
@@ -164,6 +166,7 @@ class MatrixFactorisation:
         self.Q = self.rng.normal(0, 0.1, (n_items, self.factors))
         for _ in range(self.epochs):
             for idx in self.rng.permutation(len(data)):
+                # Biased Funk-SVD residual: observed rating minus global, user, item, and latent terms.
                 u, i, r = int(data[idx, 0]), int(data[idx, 1]), data[idx, 2]
                 err = r - (self.mu + self.bu[u] + self.bi[i] + self.P[u] @ self.Q[i])
                 self.bu[u] += self.lr * (err - self.reg * self.bu[u])

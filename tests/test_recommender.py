@@ -46,6 +46,7 @@ def test_known_interest_tags_use_precomputed_feature_vectors(recommender, monkey
 
 
 def test_item_similarity_is_well_formed(recommender):
+    # Verify core ItemCF invariants: non-negative shrunk similarities, zero diagonal, and top-k cap.
     s = recommender.cf.similarity
     assert np.all(s >= 0)
     assert np.allclose(np.diag(s), 0)
