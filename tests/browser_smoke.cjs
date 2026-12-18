@@ -97,11 +97,26 @@ for (const { name, engine, viewport } of configurations) {
       const search = page.getByRole("searchbox", { name: "Search activities", exact: true });
       const { activities } = await (await context.request.get(base + "/api/activities")).json();
       const cardIds = () => cards.evaluateAll(items => items.map(item => Number(item.dataset.activityId)));
+      const checkMatches = async (matches) => {
+        assert.deepEqual(new Set(await cardIds()), new Set(matches.map(a => a.id)));
+        assert.equal(await page.locator(".count-note").textContent(), `${matches.length} of ${activities.length} activities`);
+      };
       for (const limit of [0, 50, 150]) {
         await budget.selectOption(String(limit));
-        const expected = activities.filter(a => a.cost_cny <= limit).map(a => a.id);
-        assert.deepEqual(new Set(await cardIds()), new Set(expected));
-        assert.equal(await page.locator(".count-note").textContent(), `${expected.length} of ${activities.length} activities`);
+        await checkMatches(activities.filter(a => a.cost_cny <= limit));
+      }
+      await budget.selectOption("");
+      const flags = [
+        ["Step-free", a => a.accessible === true],
+        ["Screen-free", a => a.screen === false],
+        ["Low-carbon", a => a.eco === true],
+      ];
+      const toggle = name => page.getByRole("switch", { name, exact: true });
+      for (const [label, matches] of flags) {
+        await toggle(label).press("Space");
+        await checkMatches(activities.filter(matches));
+        await page.getByText(label, { exact: true }).click();
+        await checkMatches(activities);
       }
       await budget.selectOption("0");
       await category.selectOption("outdoors");
@@ -113,16 +128,32 @@ for (const { name, engine, viewport } of configurations) {
       assert.ok(filtered.length > 1);
       assert.deepEqual(await cardIds(), filtered.map(a => a.id));
 
+      await search.fill("");
+      await category.selectOption("all");
+      await budget.selectOption("");
+      for (const [label] of flags) await toggle(label).press("Space");
+      const combined = activities.filter(a => a.accessible && a.screen === false && a.eco);
+      await checkMatches(combined);
+      await budget.selectOption("0");
+      await checkMatches(combined.filter(a => a.cost_cny === 0));
+      await budget.selectOption("50");
+      await category.selectOption("outdoors");
+      await search.fill("lake");
+      const lake = combined.filter(a => a.category === "outdoors" && a.cost_cny <= 50 &&
+        [a.title, a.description, ...a.tags].some(s => s.toLowerCase().includes("lake")));
+      assert.ok(lake.length > 1);
+      assert.deepEqual(await cardIds(), lake.sort((a, b) => a.duration_min - b.duration_min).map(a => a.id));
       await search.fill("no-such-freehour-activity");
       await heading("No matching activities").waitFor();
-      assert.equal(await cards.count(), 0);
+      await checkMatches([]);
       await button("Clear filters").press("Enter");
       assert.equal(await search.inputValue(), "");
       assert.ok(await search.evaluate(input => input === document.activeElement));
       assert.equal(await category.inputValue(), "all");
       assert.equal(await budget.inputValue(), "");
       assert.equal(await sort.inputValue(), "short");
-      assert.equal(await cards.count(), activities.length);
+      for (const [label] of flags) assert.equal(await toggle(label).isChecked(), false);
+      await checkMatches(activities);
       await sort.selectOption("rating");
 
       const first = cards.first();

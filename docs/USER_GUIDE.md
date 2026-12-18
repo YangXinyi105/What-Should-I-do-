@@ -90,8 +90,14 @@ that the database is busy, try the action again.
 
 Browse all 180 activities. Search by title, description or tag and filter by category and budget. Choose **Free**,
 **Up to ¥50**, **Up to ¥150** or **Any budget**, then sort the matching activities by rating, duration, price or title.
-If no activities match, **Clear filters** resets the search, category and budget. Open an activity to see its details
-and dataset rating, or to rate, like, save or hide it.
+
+Switch on **Step-free**, **Screen-free** or **Low-carbon** to require every selected label. For example, choose
+**Free** and **Screen-free** to find things to do without spending money or using a screen. Use **Tab** to move
+between switches and **Space** to toggle one. The count updates immediately. These filters only affect Explore.
+Prices, step-free access and low-carbon labels are estimates. Confirm access and prices with the venue before travelling.
+
+If no activities match, **Clear filters** resets the search, category, budget and switches, keeps your sort order
+and returns focus to search. Open an activity to see its details and dataset rating, or to rate, like, save or hide it.
 
 ## 5. Profile: you are in control
 

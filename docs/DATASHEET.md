@@ -50,6 +50,24 @@ Database seeding validates the whole catalogue before inserting rows. The catalo
 demo account are imported in one transaction, so an interrupted import rolls back without leaving a partial
 dataset. The GitHub Actions workflow contains the same structural checks. Venue review checks the practical information.
 
+### Review a replacement CSV before import
+
+A valid price or accessibility edit can still change which activities a student sees. Run
+`python -m freehour.review_catalogue "draft/activities.csv"` on a **complete** proposed catalogue.
+Keep the bundled files unchanged, or pass `--baseline "prior.csv"` for a saved copy of the previous CSV.
+The baseline uses the bundled vocabulary. Pass `--vocabulary "draft/tags.json"` to validate the draft against
+proposed tags. This command compares activity records only and never writes to the CSVs or database.
+
+The report compares validated rows by ID. It prints additions, removals, changed fields and the counts matching
+Free, Step-free, Screen-free, Low-carbon and all four together. It ignores row order and the order of weather,
+season, time and company lists. Check each **REVIEW** entry even if totals stay the same. Confirm the source,
+check date and reason for a removal or a change to an existing title, cost, step-free, screen or low-carbon flag,
+setting, season or weather rule. A title change may indicate an ID reused for a different activity.
+
+The command returns 1 for unreadable or invalid data and 0 for a completed review. Add `--fail-on-impact`
+to return 3 when any **REVIEW** entry exists. An alert requests human review of the change. The tool cannot
+verify venue access or prices, and it does not migrate saved profiles or ratings.
+
 ## Simulated ratings
 `freehour/synthetic.py::generate` creates ratings from its explicit persona rules. Its default
 configuration uses NumPy's random generator with seed 2026 and 300 users. Each user combines a primary persona
